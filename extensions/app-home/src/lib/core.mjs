@@ -17,6 +17,14 @@ const SiphonCore = (() => {
   const itemFor=p=>{const v=availableVariant(p);return v?{variantId:v.id,quantity:1}:null;};
   const byHandle=(catalog,handle)=>catalog?.products?.find(p=>p.handle===handle);
   const offer=(name,type,details={})=>({id:uid(),name,type,description:'',trigger:'',declinePath:'',priceNote:'',items:[],...details});
+  function suggestedConnections(steps=[]){
+    const byHandle=handle=>steps.find(s=>s.handle===handle),guide=byHandle('yoyo-pad-maintenance'),sales=byHandle('modern-yoyo-pads'),superPack=byHandle('super-pack'),checkout=byHandle('checkout'),upsell=byHandle('yoyo-upsell'),downsell=byHandle('yoyo-downsell'),thanks=byHandle('thanks');
+    const link=(from,to,kind)=>from&&to?{id:uid(),from:from.id,to:to.id,kind}:null;
+    if(guide&&sales&&superPack&&checkout&&upsell&&downsell&&thanks)return[
+      link(guide,sales,'Next page'),link(sales,superPack,'Cross-sell'),link(superPack,checkout,'Checkout'),link(checkout,upsell,'Post-purchase upsell'),link(upsell,checkout,'Upsell accepted'),link(upsell,downsell,'Upsell declined'),link(downsell,checkout,'Downsell accepted'),link(downsell,thanks,'Downsell declined'),link(checkout,thanks,'Purchase complete')
+    ].filter(Boolean);
+    return steps.slice(0,-1).map((step,i)=>link(step,steps[i+1],'Next page')).filter(Boolean);
+  }
   function newPadsFunnel(catalog={products:[]}){
     const pads=byHandle(catalog,'hollywood-pads-19mm-clear-slim-pads');
     const ct=byHandle(catalog,'yyf-center-trak-bearing-c-size-hand-tested');
@@ -63,17 +71,7 @@ const SiphonCore = (() => {
     Object.assign(thanks,{handle:'thanks',path:'/pages/thanks',job:'Confirm the purchase and end the offer sequence cleanly.',handoffIn:'Checkout completed or yoyo downsell declined.',handoffOut:'No additional offer.'});
     thanks.sections=[mk('hero','Your maintenance refresh is on the way','Thanks for giving your current throws the attention they deserve.',{claimStatus:'No factual claim'})];
     campaign.steps=[guide,sales,superPack,checkout,upsell,downsell,thanks];
-    campaign.connections=[
-      {id:uid(),from:guide.id,to:sales.id,kind:'Next page'},
-      {id:uid(),from:sales.id,to:superPack.id,kind:'Cross-sell'},
-      {id:uid(),from:superPack.id,to:checkout.id,kind:'Checkout'},
-      {id:uid(),from:checkout.id,to:upsell.id,kind:'Post-purchase upsell'},
-      {id:uid(),from:upsell.id,to:checkout.id,kind:'Upsell accepted'},
-      {id:uid(),from:upsell.id,to:downsell.id,kind:'Upsell declined'},
-      {id:uid(),from:downsell.id,to:checkout.id,kind:'Downsell accepted'},
-      {id:uid(),from:downsell.id,to:thanks.id,kind:'Downsell declined'},
-      {id:uid(),from:checkout.id,to:thanks.id,kind:'Purchase complete'}
-    ];
+    campaign.connections=suggestedConnections(campaign.steps);
     campaign.offers=[
       offer('MODERN YOYO PADS purchase','Pre-checkout',{description:'Primary pads selection from the sales page.',trigger:'Guide or direct product visit.',declinePath:'Offer Super Pack as the broader maintenance route.',items:padItem?[padItem]:[]}),
       offer('Super Pack bundle','Pre-checkout',{description:'Pads-and-bearings bundle route.',trigger:'Buyer needs more than a pad refresh.',declinePath:'Continue to checkout with the primary pads choice.',items:superPackItems}),
@@ -147,6 +145,6 @@ const SiphonCore = (() => {
   }
   function counts(m){return {visit:+m.visitors||0,advance:+m.advanced||0,sale:+m.purchases||0,revenue:+m.revenue||0};}
   function conversion(n,d){return d>0?n/d:null;}
-  return {uid,clone,esc,slug,safeUrl,types,routes,mechanism,steps,makeBlock,makeStep,newCampaign,newPadsFunnel,brandDefaults,seed,checkpoint,restore,move,cartLink,utmLink,preflight,compileTemplate,exportCampaign,counts,conversion,productIds};
+  return {uid,clone,esc,slug,safeUrl,types,routes,mechanism,steps,makeBlock,makeStep,newCampaign,newPadsFunnel,suggestedConnections,brandDefaults,seed,checkpoint,restore,move,cartLink,utmLink,preflight,compileTemplate,exportCampaign,counts,conversion,productIds};
 })();
 export default SiphonCore;

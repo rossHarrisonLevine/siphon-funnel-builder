@@ -17,7 +17,7 @@ function Select({label,value,options,onChange,disabled=false}){
 /** @param {{children: import('preact').ComponentChildren, onClick: () => void, disabled?: boolean, variant?: 'primary'|'secondary'|'auto'|'tertiary', tone?: 'auto'|'neutral'|'critical', loading?: boolean}} props */
 function Btn({children,onClick,disabled=false,variant='secondary',tone='auto',loading=false}){return <s-button variant={variant} tone={tone} disabled={disabled} loading={loading} onClick={onClick}>{children}</s-button>;}
 const EMPTY={asOf:'',source:'Not connected',products:[],currency:'',domain:'',shop:'',moreProducts:false};
-const normalizeCampaign=c=>({...c,brand:{...C.brandDefaults(),...(c.brand||{})},connections:Array.isArray(c.connections)?c.connections:[]});
+const normalizeCampaign=c=>({...c,brand:{...C.brandDefaults(),...(c.brand||{})},connections:Object.prototype.hasOwnProperty.call(c,'connections')&&Array.isArray(c.connections)?c.connections:C.suggestedConnections(c.steps)});
 function App(){
  const [catalog,setCatalog]=useState(EMPTY),[records,setRecords]=useState([]),[draft,setDraft]=useState(null),[base,setBase]=useState(null);
  const [dirty,setDirty]=useState(false),[tab,setTab]=useState('Build'),[stage,setStage]=useState(0),[selected,setSelected]=useState(0);
@@ -57,6 +57,7 @@ function App(){
   const raw=JSON.parse(importText);const c=raw.campaign??raw;
   if(typeof c.name!=='string'||!Array.isArray(c.steps)||!Array.isArray(c.offers)||!Array.isArray(c.revisions)||!Array.isArray(c.experiments)||!Array.isArray(c.metrics))throw new Error('Paste a single Siphon campaign export or campaign document.');
   const n={...C.newCampaign(c.name),...C.clone(c),id:C.uid(),revision:0,revisions:[],approved:false,status:'Draft'};
+  n.connections=Object.prototype.hasOwnProperty.call(c,'connections')&&Array.isArray(c.connections)?c.connections:C.suggestedConnections(n.steps);
   for(const step of n.steps){if(!Array.isArray(step.sections))throw new Error('Invalid step data.');for(const b of step.sections){if(!C.types[b.type]||!Array.isArray(b.items)||!Array.isArray(b.products))throw new Error('Invalid block data.');}}
   setDraft(n);setBase(null);setDirty(true);setShowImport(false);setImport('');setStage(0);setSelected(0);setTab('Build');setInfo('Imported as a new draft. Product references must be from the connected shop.');
  }catch(e){setError(e.message);}}
