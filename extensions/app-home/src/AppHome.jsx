@@ -38,6 +38,7 @@ function App(){
  function choose(record){if(dirty||saving)return;setDraft(C.clone(record.campaign));setBase(record.updatedAt);setStage(0);setSelected(0);setTab('Build');setInfo('');}
  function make(){if(dirty||saving||!newName.trim())return;setDraft(C.newCampaign(newName.trim()));setBase(null);setNewName('');setDirty(true);setStage(0);setSelected(0);setTab('Build');}
  function makePadsFunnel(){if(dirty||saving||!loaded)return;setDraft(C.newPadsFunnel(catalog));setBase(null);setDirty(true);setStage(0);setSelected(0);setTab('Build');setInfo('Pads funnel blueprint created as a draft. Select the yoyo and verified deal terms before launch.');}
+ function resetPadsFunnel(){if(!draft||dirty||saving||!loaded)return;const next=C.newPadsFunnel(catalog);next.id=draft.id;next.revision=draft.revision;next.revisions=C.clone(draft.revisions||[]);setDraft(next);setDirty(true);setStage(0);setSelected(0);setTab('Flow');setInfo('This saved Pads Funnel is now reset to the simple three-page structure. Save a revision to keep it.');}
  function edit(fn,approvalChange=false){
    if(saveLock.current||loading)return;
    setDraft(prev=>{if(!prev)return prev;const next=C.clone(prev);fn(next);if(!approvalChange){next.approved=false;next.status='Draft';}return next;});setDirty(true);setInfo('');
@@ -89,7 +90,7 @@ function App(){
       <Btn variant="primary" onClick={make} disabled={busy||dirty||!newName.trim()||!loaded}>Create funnel</Btn>
       <Btn onClick={()=>setShowImport(!showImport)} disabled={busy||dirty||!loaded}>Import campaign</Btn>
      </s-stack>
-     <s-box border="base" borderRadius="base" padding="base" background="subdued"><s-stack gap="small"><s-heading>Pads maintenance to Super Pack funnel</s-heading><s-paragraph>Guide entry page → MODERN YOYO PADS → Super Pack → Shopify checkout → discounted yoyo upsell → lower-price yoyo downsell → thank you.</s-paragraph><s-paragraph color="subdued">Creates an editable draft with current catalog references. It does not publish storefront pages or create a discount.</s-paragraph><Btn variant="primary" onClick={makePadsFunnel} disabled={busy||dirty||!loaded}>Create Pads Funnel blueprint</Btn></s-stack></s-box>
+     <s-box border="base" borderRadius="base" padding="base" background="subdued"><s-stack gap="small"><s-heading>Simple Pads Funnel</s-heading><s-paragraph>Pre-sale guide → MODERN YOYO PADS sale page → post-cart yoyo upsell. Add Super Pack, cross-sells, order bumps, or downsells only as deliberate branches in Flow.</s-paragraph><s-paragraph color="subdued">Creates an editable draft with current catalog references. It does not publish storefront pages or create a discount.</s-paragraph><Btn variant="primary" onClick={makePadsFunnel} disabled={busy||dirty||!loaded}>Create simple Pads Funnel</Btn></s-stack></s-box>
      {showImport&&<s-stack gap="base">{field('Paste a Siphon campaign JSON export',importText,setImport,true,busy||dirty)}<Btn onClick={importDraft} disabled={busy||dirty||!importText.trim()}>Import as draft</Btn></s-stack>}
      {records.length>0?<s-table>
        <s-table-header-row><s-table-header listSlot="primary">Funnel</s-table-header><s-table-header listSlot="labeled">Revision</s-table-header><s-table-header listSlot="labeled">Steps</s-table-header><s-table-header listSlot="labeled">Status</s-table-header><s-table-header listSlot="labeled">Action</s-table-header></s-table-header-row>
@@ -99,7 +100,7 @@ function App(){
    </s-section>
    {draft&&<s-section heading={draft.name}>
     <s-stack gap="base">
-     <s-stack direction="inline" gap="base" alignItems="center"><s-badge tone={dirty?'warning':'success'}>{dirty?'Unsaved draft':'Saved in Shopify'}</s-badge><s-text>Revision {draft.revision}</s-text><Btn disabled={dirty||busy} onClick={duplicate}>Duplicate</Btn>{dirty&&<Btn tone="critical" disabled={busy} onClick={discard}>Discard unsaved changes</Btn>}</s-stack>
+     <s-stack direction="inline" gap="base" alignItems="center"><s-badge tone={dirty?'warning':'success'}>{dirty?'Unsaved draft':'Saved in Shopify'}</s-badge><s-text>Revision {draft.revision}</s-text><Btn disabled={dirty||busy} onClick={duplicate}>Duplicate</Btn>{/^Pads maintenance(?: to Super Pack)? funnel$/i.test(draft.name)&&<Btn disabled={dirty||busy} onClick={resetPadsFunnel}>Reset to simple Pads Funnel</Btn>}{dirty&&<Btn tone="critical" disabled={busy} onClick={discard}>Discard unsaved changes</Btn>}</s-stack>
      {field('Campaign name',draft.name,v=>setCampaign('name',v),false,busy)}
      <s-stack direction="inline" gap="small">{['Build','Flow','Brand Kit','Strategy','Offers','Analytics','Launch review','Revisions','Export'].map(x=><Btn key={x} variant={tab===x?'primary':'secondary'} onClick={()=>setTab(x)}>{x}</Btn>)}</s-stack>
      {tab==='Build'&&<Build draft={draft} catalog={catalog} current={current} block={block} sIdx={sIdx} bIdx={bIdx} busy={busy} edit={edit} setStage={setStage} setSelected={setSelected} setStep={setStep} setBlock={setBlock}/>}
@@ -113,7 +114,7 @@ function App(){
      {tab==='Export'&&<Export draft={draft} catalog={catalog}/>}
     </s-stack>
    </s-section>}
-   <s-paragraph color="subdued">Development release Rev A-06. Saves only app-owned drafts. Storefront publishing, discounts and checkout changes are not enabled.</s-paragraph>
+   <s-paragraph color="subdued">Development release Rev A-09. Saves only app-owned drafts. Storefront publishing, discounts and checkout changes are not enabled.</s-paragraph>
   </s-stack>
  </s-page>;
 }
@@ -182,25 +183,39 @@ function Build({draft,catalog,current,block,sIdx,bIdx,busy,edit,setStage,setSele
  </s-stack>;
 }
 function FunnelFlow({draft,busy,edit,setStage,setSelected,setTab}){
- const [from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState('Next page');
+ const [from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState('Next page'),[branch,setBranch]=useState('Cross-sell offer');
  const steps=draft.steps,connections=Array.isArray(draft.connections)?draft.connections:[];
  const byId=id=>steps.find(s=>s.id===id),stepOptions=[choice('','Choose page'),...steps.map(s=>choice(s.id,s.name||s.type))];
+ const branchOptions=['Cross-sell offer','Order bump','Post-cart upsell','Downsell','Thank you page'];
  const openPage=id=>{const i=steps.findIndex(s=>s.id===id);if(i<0)return;setStage(i);setSelected(0);setTab('Build');};
+ const addBranch=()=>{if(!from)return;const config={
+   'Cross-sell offer':{type:'Offer page',name:'Cross-sell offer',kind:'Cross-sell'},
+   'Order bump':{type:'Offer page',name:'Order bump',kind:'Order bump'},
+   'Post-cart upsell':{type:'Post-cart upsell',name:'Post-cart upsell',kind:'Post-cart upsell'},
+   'Downsell':{type:'Pre-checkout downsell',name:'Downsell',kind:'Upsell declined'},
+   'Thank you page':{type:'Thank you',name:'Thank you',kind:'Purchase complete'}
+ }[branch];let added=null;
+ edit(c=>{added=C.makeStep(config.type,config.name);c.steps.push(added);c.connections=Array.isArray(c.connections)?c.connections:[];c.connections.push({id:C.uid(),from,to:added.id,kind:config.kind});});
+ if(added){setTo(added.id);setKind(config.kind);}
+ };
  return <s-stack gap="base">
   <s-section heading="Funnel flow"><s-stack gap="base">
-   <s-banner tone="info">This is the decision map for the funnel. Build pages in the canvas, then connect them here with normal paths, cross-sells, upsells, downsells, order bumps, and post-purchase offers.</s-banner>
+   <s-banner tone="info">This is the funnel decision map. Click any page to build it in the live canvas. Add branches here when the business logic needs them, not because a template assumed they belong.</s-banner>
    <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
     <s-grid-item><Select label="From page" value={from} options={stepOptions} onChange={setFrom} disabled={busy}/></s-grid-item>
-    <s-grid-item><Select label="To page" value={to} options={stepOptions} onChange={setTo} disabled={busy}/></s-grid-item>
-    <s-grid-item><Select label="Connection" value={kind} options={['Next page','Cross-sell','Order bump','Upsell accepted','Upsell declined','Downsell accepted','Downsell declined','Post-purchase upsell','Purchase complete','Exit']} onChange={setKind} disabled={busy}/></s-grid-item>
+    <s-grid-item><Select label="To existing page" value={to} options={stepOptions} onChange={setTo} disabled={busy}/></s-grid-item>
+    <s-grid-item><Select label="Connection" value={kind} options={['Next page','Cross-sell','Order bump','Upsell accepted','Upsell declined','Downsell accepted','Downsell declined','Post-cart upsell','Purchase complete','Exit']} onChange={setKind} disabled={busy}/></s-grid-item>
     <s-grid-item><Btn variant="primary" disabled={busy||!from||!to||from===to||connections.some(c=>c.from===from&&c.to===to&&c.kind===kind)} onClick={()=>edit(c=>{c.connections=Array.isArray(c.connections)?c.connections:[];c.connections.push({id:C.uid(),from,to,kind});})}>Connect pages</Btn></s-grid-item>
+   </s-grid>
+   <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
+    <s-grid-item><Select label="New branch type" value={branch} options={branchOptions} onChange={setBranch} disabled={busy}/></s-grid-item>
+    <s-grid-item><Btn disabled={busy||!from} onClick={addBranch}>Add branch from this page</Btn></s-grid-item>
    </s-grid>
   </s-stack></s-section>
   <s-section heading="Live flowchart"><s-stack gap="base">
-   {steps.map((step,i)=>{const outgoing=connections.filter(c=>c.from===step.id);return <s-box key={step.id} border="base" borderRadius="base" padding="base" background="subdued"><s-stack gap="small">
+   {steps.map(step=>{const outgoing=connections.filter(c=>c.from===step.id);return <s-box key={step.id} border="base" borderRadius="base" padding="base" background="subdued"><s-stack gap="small">
     <s-stack direction="inline" gap="small" alignItems="center"><Btn variant="primary" onClick={()=>openPage(step.id)}>{step.name||step.type}</Btn><s-badge>{step.type}</s-badge><s-text>{step.path||'No planned path yet'}</s-text></s-stack>
     {outgoing.length?outgoing.map(link=>{const target=byId(link.to);return <s-stack key={link.id} direction="inline" gap="small" alignItems="center"><s-badge tone="info">{link.kind}</s-badge><s-text>leads to</s-text><Btn onClick={()=>openPage(link.to)}>{target?.name||'Missing page'}</Btn><Btn tone="critical" disabled={busy} onClick={()=>edit(c=>{c.connections=(c.connections||[]).filter(x=>x.id!==link.id);})}>Remove connection</Btn></s-stack>;}):<s-text color="subdued">No outgoing connection yet.</s-text>}
-    {i===steps.length-1&&<s-text color="subdued">End of the current page order.</s-text>}
    </s-stack></s-box>;})}
   </s-stack></s-section>
  </s-stack>;

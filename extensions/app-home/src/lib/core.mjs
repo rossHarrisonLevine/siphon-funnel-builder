@@ -8,7 +8,7 @@ const SiphonCore = (() => {
   const types={hero:'Hero',copy:'Text and image',benefits:'Benefits / comparison',proof:'Testimonials / proof',testimonial:'Testimonial',faq:'FAQ',bundle:'Product / bundle selector',image:'Photo',button:'Button',cta:'Call to action'};
   const routes=['Direct / product-first','Comparison','Problem-solution','Story / advertorial','Open-loop','Embedded-mechanism','Comparative-mechanism','Root-cause','Nonmechanism'];
   const mechanism=['None / nonmechanism','Embedded product explanation','Comparative differentiation','Root-cause reframe'];
-  const steps=['Landing page','Presell / advertorial','Offer page','Lead capture','Cart / checkout','Pre-checkout upsell','Pre-checkout downsell','Thank you'];
+  const steps=['Landing page','Presell / advertorial','Offer page','Lead capture','Cart / checkout','Pre-checkout upsell','Post-cart upsell','Pre-checkout downsell','Thank you'];
   const makeBlock=(type)=>({id:uid(),type,heading:({hero:'Headline',copy:'Explain your offer',benefits:'Benefits',proof:'Evidence and reviews',testimonial:'Customer name',faq:'Frequently asked questions',bundle:'Choose your products',image:'Photo',button:'Button label',cta:'Take the next step'})[type]||'Section',body:type==='testimonial'?'Add a verified customer quote.':'',button:type==='button'?'Button label':'',url:'',image:'',authorRole:'',proofSource:'',claimStatus:'Not reviewed',items:type==='benefits'||type==='faq'||type==='proof'?[{id:uid(),heading:type==='faq'?'Question':'Item',body:''}]:[],products:[],padding:36,color:'scheme-1'});
   const makeStep=(type='Landing page',name=type)=>({id:uid(),name,type,handle:slug(name),path:'',job:'',handoffIn:'',handoffOut:'',sections:type==='Cart / checkout'?[]:[makeBlock('hero'),makeBlock('cta')]});
   const brandDefaults=()=>({name:'Modern Yoyos',ink:'#181b24',accent:'#ffce00',secondary:'#18233d',background:'#ffffff',radius:6,headingFont:'Arial, sans-serif',bodyFont:'Arial, sans-serif',buttonStyle:'Solid'});
@@ -18,14 +18,17 @@ const SiphonCore = (() => {
   const byHandle=(catalog,handle)=>catalog?.products?.find(p=>p.handle===handle);
   const offer=(name,type,details={})=>({id:uid(),name,type,description:'',trigger:'',declinePath:'',priceNote:'',items:[],...details});
   function suggestedConnections(steps=[]){
-    const byHandle=handle=>steps.find(s=>s.handle===handle),guide=byHandle('yoyo-pad-maintenance'),sales=byHandle('modern-yoyo-pads'),superPack=byHandle('super-pack'),checkout=byHandle('checkout'),upsell=byHandle('yoyo-upsell'),downsell=byHandle('yoyo-downsell'),thanks=byHandle('thanks');
+    const byHandle=handle=>steps.find(s=>s.handle===handle),guide=byHandle('yoyo-pad-maintenance'),sales=byHandle('modern-yoyo-pads'),upsell=byHandle('yoyo-upsell'),superPack=byHandle('super-pack'),checkout=byHandle('checkout'),downsell=byHandle('yoyo-downsell'),thanks=byHandle('thanks');
     const link=(from,to,kind)=>from&&to?{id:uid(),from:from.id,to:to.id,kind}:null;
+    if(guide&&sales&&upsell&&!superPack&&!checkout&&!downsell&&!thanks)return[
+      link(guide,sales,'Next page'),link(sales,upsell,'Post-cart upsell')
+    ].filter(Boolean);
     if(guide&&sales&&superPack&&checkout&&upsell&&downsell&&thanks)return[
       link(guide,sales,'Next page'),link(sales,superPack,'Cross-sell'),link(superPack,checkout,'Checkout'),link(checkout,upsell,'Post-purchase upsell'),link(upsell,checkout,'Upsell accepted'),link(upsell,downsell,'Upsell declined'),link(downsell,checkout,'Downsell accepted'),link(downsell,thanks,'Downsell declined'),link(checkout,thanks,'Purchase complete')
     ].filter(Boolean);
     return steps.slice(0,-1).map((step,i)=>link(step,steps[i+1],'Next page')).filter(Boolean);
   }
-  function newPadsFunnel(catalog={products:[]}){
+  function legacyPadsFunnel(catalog={products:[]}){
     const pads=byHandle(catalog,'hollywood-pads-19mm-clear-slim-pads');
     const ct=byHandle(catalog,'yyf-center-trak-bearing-c-size-hand-tested');
     const kk=byHandle(catalog,'dif-e-yo-konkave-bearing-c-size-10-ball-hand-tested');
@@ -80,6 +83,51 @@ const SiphonCore = (() => {
     ];
     return campaign;
   }
+  function newPadsFunnel(catalog={products:[]}){
+    const pads=byHandle(catalog,'hollywood-pads-19mm-clear-slim-pads');
+    const padItem=itemFor(pads);
+    const mk=(type,heading,body,extra={})=>({...makeBlock(type),heading,body,...extra});
+    const campaign=newCampaign('Pads maintenance funnel');
+    Object.assign(campaign,{
+      objective:'Purchase',channel:'Organic search / email',awareness:'Problem-aware',route:'Embedded-mechanism',secondRoute:'Direct / product-first',mechanism:'Embedded product explanation',
+      buyer:'Yoyo players who need help diagnosing response, fit, hardness, or bearing maintenance before buying replacement hardware.',
+      offer:'A useful maintenance guide earns the visit. MODERN YOYO PADS solve the immediate response problem. After purchase, one optional yoyo offer may appear with verified deal terms.',
+      falsifier:'If guide visitors already know exactly what they need, test a direct pads offer as the alternate route.',
+      stop:'The player can learn, buy pads, then see no more than one post-cart yoyo offer unless a deliberate branch is added.',
+      objections:'Will 19 mm pads fit? Which hardness should I choose? Do I need pads or bearings? What is the actual yoyo deal?',
+      proof:'Use only approved maintenance guidance, cleared customer reviews, and current Shopify catalog data. Do not imply a deal or compatibility claim that has not been verified.',
+      constraints:'Pages are drafts until reviewed. Shopify checkout remains the payment source of truth. Any discounted yoyo requires a verified Shopify discount before launch.',
+      utmSource:'organic',utmMedium:'content',utmCampaign:'pads-maintenance'
+    });
+    const guide=makeStep('Presell / advertorial','Yoyo pad maintenance guide');
+    Object.assign(guide,{handle:'yoyo-pad-maintenance',path:'/pages/yoyo-pad-maintenance',job:'Give enough maintenance value that a player can diagnose their next replacement purchase with confidence.',handoffIn:'Organic search, support links, email, and social posts about maintenance.',handoffOut:'Player clicks into MODERN YOYO PADS after understanding timing, fit, and feel.'});
+    guide.sections=[
+      mk('hero','Yoyo pad maintenance','Learn when response pads need replacing, how to check fit, and how to choose a feel that matches your throw.',{claimStatus:'Needs proof',proofSource:'Approved HMY yoyo pad maintenance guide'}),
+      mk('benefits','Start with the question you actually have','',{items:[
+        {id:uid(),heading:'When do I need new pads?',body:'Use the guide to inspect response before assuming the whole yoyo is worn out.'},
+        {id:uid(),heading:'Will 19 mm pads fit?',body:'Size C is a strong indicator, not proof of fit. Check the pad well and the yoyo maker guidance.'},
+        {id:uid(),heading:'Which hardness should I choose?',body:'Use response feel and binding preference to choose a starting point.'}
+      ],claimStatus:'Needs proof',proofSource:'Approved HMY yoyo pad maintenance guide'}),
+      mk('cta','Ready to refresh response?','Move from the guide to the pad choices built for everyday maintenance.',{button:'Choose MODERN YOYO PADS',url:'/products/hollywood-pads-19mm-clear-slim-pads',claimStatus:'No factual claim'})
+    ];
+    const sales=makeStep('Offer page','MODERN YOYO PADS sales page');
+    Object.assign(sales,{handle:'modern-yoyo-pads',path:'/products/hollywood-pads-19mm-clear-slim-pads',job:'Help the player choose the right pads without losing the education and fit context they just earned.',handoffIn:'Maintenance guide CTA or direct product traffic.',handoffOut:'Buyer completes the normal Shopify cart and checkout. The post-cart yoyo offer may follow.'});
+    sales.sections=[
+      mk('hero','MODERN YOYO PADS','Choose replacement pads with the feel and fit context you need to make the right call.',{claimStatus:'Needs proof',proofSource:'Approved product specifications'}),
+      mk('bundle','Choose your pads','Start with the available pad options. Add optional bundle or cross-sell pages in Flow only when they earn their place.',{products:pads?[pads.id]:[],claimStatus:'Needs proof',proofSource:'Live Shopify catalog'}),
+      mk('cta','Ready for fresh response?','Add the pads you chose and continue through Shopify checkout.',{button:'Add pads to cart',url:'/cart',claimStatus:'No factual claim'})
+    ];
+    const upsell=makeStep('Post-cart upsell','Discounted yoyo upsell');
+    Object.assign(upsell,{handle:'yoyo-upsell',path:'/pages/yoyo-upsell',job:'After a pad order, make one relevant discounted yoyo offer only when the exact product, price, and discount mechanism are verified.',handoffIn:'Primary purchase is completed in Shopify.',handoffOut:'Accept continues with the Shopify post-purchase path. Decline ends the offer sequence unless a deliberate downsell branch is added.'});
+    upsell.sections=[
+      mk('hero','Want to add a yoyo while you are here?','Choose the yoyo, customer-facing price, and approved offer details before this page can be released.',{claimStatus:'No factual claim'}),
+      mk('cta','Choose this yoyo','Set the approved destination only after the offer is configured in Shopify.',{button:'Configure offer destination',url:'/cart',claimStatus:'No factual claim'})
+    ];
+    campaign.steps=[guide,sales,upsell];
+    campaign.connections=suggestedConnections(campaign.steps);
+    campaign.offers=[offer('MODERN YOYO PADS purchase','Pre-checkout',{description:'Primary pads selection from the sales page.',trigger:'Guide or direct product visit.',declinePath:'End the path or add a deliberate cross-sell branch in Flow.',items:padItem?[padItem]:[]})];
+    return campaign;
+  }
   const productIds=(catalog)=>catalog.products.map(p=>p.id);
   const pick=(catalog,handle)=>catalog.products.find(p=>p.handle===handle)?.id;
   function seed(catalog){
@@ -109,7 +157,9 @@ const SiphonCore = (() => {
     const errors=[],warnings=[];const fail=(x)=>errors.push(x),warn=x=>warnings.push(x);
     for(const [k,label] of [['buyer','Buyer context'],['offer','Offer and economics'],['falsifier','Route falsifier'],['secondRoute','Second-best route'],['stop','Mechanism stop condition'],['proof','Proof bank'],['objections','Objections']])if(!String(c[k]||'').trim())fail('Architecture: '+label+' is missing.');
     if(!c.steps.length)fail('No funnel steps.');
-    if(c.objective==='Purchase'&&!c.steps.some(s=>s.type==='Cart / checkout'))fail('Purchase funnel has no Shopify checkout step.');
+    if(c.objective==='Purchase'&&!c.steps.some(s=>s.type==='Cart / checkout')&&!((c.connections||[]).some(x=>x.kind==='Post-cart upsell')))fail('Purchase funnel has no Shopify checkout handoff.');
+    const ids=new Set(c.steps.map(s=>s.id));
+    if((c.connections||[]).some(x=>!ids.has(x.from)||!ids.has(x.to)||x.from===x.to||!String(x.kind||'').trim()))fail('Funnel flow has an invalid connection.');
     for(const s of c.steps){
       if(s.type==='Cart / checkout')continue;
       if(!s.job.trim())warn(s.name+': per-asset job not defined.');

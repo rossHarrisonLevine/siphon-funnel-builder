@@ -35,22 +35,18 @@ test('errors do not report successful save',async()=>{
  const c=C.newCampaign('Test');await assert.rejects(persistFunnel(c,null,fetchMock(({query})=>query===QUERIES.funnel?response({metaobjectByHandle:null}):response({metaobjectUpsert:{metaobject:null,userErrors:[{message:'Access denied'}]}}))),/Access denied/);
 });
 test('rejects invalid cross-record identifier',()=>assert.throws(()=>decode({handle:'different',values:{payload:{schema:2,campaign:C.newCampaign('Test')}}}),/identifier mismatch/));
-test('pads funnel blueprint preserves the guide to downsell offer path',()=>{
+test('pads funnel blueprint starts with the simple guide, sales, and post-cart upsell path',()=>{
  const catalog={products:[
   {id:'pad',title:'MODERN YOYO PADS',handle:'hollywood-pads-19mm-clear-slim-pads',variants:[{id:'pad-clear',title:'Clear',price:'10.00',available:true}]},
-  {id:'ct',title:'Center Trak bearing',handle:'yyf-center-trak-bearing-c-size-hand-tested',variants:[{id:'ct-1',title:'Standard',price:'8.00',available:true}]},
-  {id:'kk',title:'Konkave bearing',handle:'dif-e-yo-konkave-bearing-c-size-10-ball-hand-tested',variants:[{id:'kk-1',title:'Standard',price:'9.00',available:true}]}
  ]};
  const c=C.newPadsFunnel(catalog);
- assert.deepEqual(c.steps.map(s=>s.name),['Yoyo pad maintenance guide','MODERN YOYO PADS sales page','Super Pack bundle builder','Shopify checkout','Discounted yoyo upsell','Further-discounted yoyo downsell','Thank you']);
- assert.deepEqual(c.steps.map(s=>s.type),['Presell / advertorial','Offer page','Offer page','Cart / checkout','Pre-checkout upsell','Pre-checkout downsell','Thank you']);
+ assert.deepEqual(c.steps.map(s=>s.name),['Yoyo pad maintenance guide','MODERN YOYO PADS sales page','Discounted yoyo upsell']);
+ assert.deepEqual(c.steps.map(s=>s.type),['Presell / advertorial','Offer page','Post-cart upsell']);
  assert.equal(c.steps[0].path,'/pages/yoyo-pad-maintenance');
- assert.equal(c.steps[5].handoffIn,'Upsell declined.');
- assert.deepEqual(c.offers.map(o=>o.type),['Pre-checkout','Pre-checkout','Upsell','Downsell']);
- assert.equal(c.offers[1].items.length,3);
- assert.equal(c.offers[2].items.length,0);
- assert.match(c.offers[3].priceNote,/Required/);
- assert.equal(c.connections.length,9);
- assert.ok(c.connections.some(x=>x.kind==='Upsell declined'));
- assert.ok(c.connections.some(x=>x.kind==='Downsell declined'));
+ assert.equal(c.steps[2].handoffIn,'Primary purchase is completed in Shopify.');
+ assert.deepEqual(c.offers.map(o=>o.type),['Pre-checkout']);
+ assert.equal(c.offers[0].items.length,1);
+ assert.equal(c.connections.length,2);
+ assert.ok(c.connections.some(x=>x.kind==='Next page'));
+ assert.ok(c.connections.some(x=>x.kind==='Post-cart upsell'));
 });
