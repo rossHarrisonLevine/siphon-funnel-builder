@@ -1,0 +1,37 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "7f72affaf3746079bf82806c33db327f"
+name = "Siphon Funnel Builder"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+
+[webhooks]
+api_version = "2026-10"
+
+[access.admin]
+direct_api_mode = "online"
+embedded_app_direct_api_access = true
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_products,read_metaobjects,write_metaobjects"
+
+[auth]
+redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+
+[metaobjects.app.siphon_funnel]
+name = "Siphon funnel"
+display_name_field = "name"
+
+[metaobjects.app.siphon_funnel.fields.name]
+name = "Funnel name"
+type = "single_line_text_field"
+required = true
+
+[metaobjects.app.siphon_funnel.fields.payload]
+name = "Funnel document"
+type = "json"
+required = true

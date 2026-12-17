@@ -1,0 +1,46 @@
+name: Deploy Siphon development app
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_message:
+        description: Internal release note shown in Shopify Dev Dashboard
+        required: true
+        default: Manual development release
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy to Siphon development app
+    runs-on: ubuntu-latest
+    environment: siphon-development
+    steps:
+      - name: Check out approved source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Run regression tests
+        run: node --test tests/bridge.test.mjs
+
+      - name: Build Shopify app components
+        run: npx @shopify/cli@5.2.8 app build
+
+      - name: Deploy app version
+        env:
+          SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
+        run: >-
+          npx @shopify/cli@5.2.8 app deploy
+          --allow-updates
+          --message "${{ inputs.version_message }}"
+          --source-control-url "${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
