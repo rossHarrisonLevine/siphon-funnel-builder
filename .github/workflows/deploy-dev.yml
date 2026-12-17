@@ -41,6 +41,6 @@ jobs:
           SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_SERVICE_ACCOUNT_TOKEN }}
         run: >-
           npx @shopify/cli@5.2.8 app deploy
-          --allow-updates
+          --allow-updates --allow-deletes
           --message "${{ inputs.version_message }}"
           --source-control-url "${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
