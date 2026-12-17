@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import C from '../extensions/app-home/src/lib/core.mjs';
-import {loadCatalog,listFunnels,persistFunnel,decode,QUERIES} from '../extensions/app-home/src/lib/shopify.mjs';
+import C from '../legacy-admin-extension/src/lib/core.mjs';
+import {loadCatalog,listFunnels,persistFunnel,decode,QUERIES} from '../legacy-admin-extension/src/lib/shopify.mjs';
 const response=data=>new Response(JSON.stringify({data}),{status:200});
 const fetchMock=handler=>async(url,req)=>{assert.equal(url,'shopify:admin/api/2026-10/graphql.json');return handler(JSON.parse(req.body));};
 const p={id:'gid://shopify/Product/123',title:'Test pad',handle:'test-pad',featuredImage:null,variants:{nodes:[{id:'gid://shopify/ProductVariant/456',title:'Clear',price:'14.99',availableForSale:true}],pageInfo:{hasNextPage:true,endCursor:'variant1'}}};

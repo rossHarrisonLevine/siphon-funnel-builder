@@ -2,9 +2,6 @@
   "name": "siphon-funnel-builder",
   "version": "1.0.0",
   "license": "UNLICENSED",
-  "workspaces": [
-    "extensions/*"
-  ],
   "scripts": {
     "shopify": "shopify",
     "build": "shopify app build",
