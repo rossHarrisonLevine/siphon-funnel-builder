@@ -50,4 +50,7 @@ test('pads funnel blueprint preserves the guide to downsell offer path',()=>{
  assert.equal(c.offers[1].items.length,3);
  assert.equal(c.offers[2].items.length,0);
  assert.match(c.offers[3].priceNote,/Required/);
+ assert.equal(c.connections.length,9);
+ assert.ok(c.connections.some(x=>x.kind==='Upsell declined'));
+ assert.ok(c.connections.some(x=>x.kind==='Downsell declined'));
 });

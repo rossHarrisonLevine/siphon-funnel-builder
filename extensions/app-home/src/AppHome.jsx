@@ -17,7 +17,7 @@ function Select({label,value,options,onChange,disabled=false}){
 /** @param {{children: import('preact').ComponentChildren, onClick: () => void, disabled?: boolean, variant?: 'primary'|'secondary'|'auto'|'tertiary', tone?: 'auto'|'neutral'|'critical', loading?: boolean}} props */
 function Btn({children,onClick,disabled=false,variant='secondary',tone='auto',loading=false}){return <s-button variant={variant} tone={tone} disabled={disabled} loading={loading} onClick={onClick}>{children}</s-button>;}
 const EMPTY={asOf:'',source:'Not connected',products:[],currency:'',domain:'',shop:'',moreProducts:false};
-const normalizeCampaign=c=>({...c,brand:{...C.brandDefaults(),...(c.brand||{})}});
+const normalizeCampaign=c=>({...c,brand:{...C.brandDefaults(),...(c.brand||{})},connections:Array.isArray(c.connections)?c.connections:[]});
 function App(){
  const [catalog,setCatalog]=useState(EMPTY),[records,setRecords]=useState([]),[draft,setDraft]=useState(null),[base,setBase]=useState(null);
  const [dirty,setDirty]=useState(false),[tab,setTab]=useState('Build'),[stage,setStage]=useState(0),[selected,setSelected]=useState(0);
@@ -100,8 +100,9 @@ function App(){
     <s-stack gap="base">
      <s-stack direction="inline" gap="base" alignItems="center"><s-badge tone={dirty?'warning':'success'}>{dirty?'Unsaved draft':'Saved in Shopify'}</s-badge><s-text>Revision {draft.revision}</s-text><Btn disabled={dirty||busy} onClick={duplicate}>Duplicate</Btn>{dirty&&<Btn tone="critical" disabled={busy} onClick={discard}>Discard unsaved changes</Btn>}</s-stack>
      {field('Campaign name',draft.name,v=>setCampaign('name',v),false,busy)}
-     <s-stack direction="inline" gap="small">{['Build','Brand Kit','Strategy','Offers','Analytics','Launch review','Revisions','Export'].map(x=><Btn key={x} variant={tab===x?'primary':'secondary'} onClick={()=>setTab(x)}>{x}</Btn>)}</s-stack>
+     <s-stack direction="inline" gap="small">{['Build','Flow','Brand Kit','Strategy','Offers','Analytics','Launch review','Revisions','Export'].map(x=><Btn key={x} variant={tab===x?'primary':'secondary'} onClick={()=>setTab(x)}>{x}</Btn>)}</s-stack>
      {tab==='Build'&&<Build draft={draft} catalog={catalog} current={current} block={block} sIdx={sIdx} bIdx={bIdx} busy={busy} edit={edit} setStage={setStage} setSelected={setSelected} setStep={setStep} setBlock={setBlock}/>}
+     {tab==='Flow'&&<FunnelFlow draft={draft} busy={busy} edit={edit} setStage={setStage} setSelected={setSelected} setTab={setTab}/>}
      {tab==='Brand Kit'&&<BrandKit draft={draft} busy={busy} edit={edit}/>} 
      {tab==='Strategy'&&<Strategy draft={draft} busy={busy} change={setCampaign}/>}
      {tab==='Offers'&&<Offers draft={draft} catalog={catalog} edit={edit} busy={busy}/>}
@@ -139,37 +140,23 @@ function Build({draft,catalog,current,block,sIdx,bIdx,busy,edit,setStage,setSele
   {field('Outgoing handoff',current.handoffOut,v=>setStep('handoffOut',v),false,busy)}
  </s-section>}
  {current&&current.type!=='Cart / checkout'&&<s-grid gridTemplateColumns="repeat(auto-fit, minmax(280px, 1fr))" gap="base">
-  <s-grid-item><s-section heading="Sections">
-   <s-stack gap="small">{current.sections.map((b,i)=><s-box key={b.id} background={bIdx===i?'subdued':'base'} border="base" borderRadius="base" padding="base">
-    <s-stack gap="small"><Btn variant={i===bIdx?'primary':'secondary'} onClick={()=>setSelected(i)}>{b.heading||C.types[b.type]}</Btn><s-text color="subdued">{C.types[b.type]}</s-text>
-      <s-stack direction="inline" gap="small">
-       <Btn disabled={busy||i===0} onClick={()=>{edit(c=>C.move(c.steps[sIdx].sections,i,i-1));setSelected(i-1);}}>Up</Btn>
-       <Btn disabled={busy||i===current.sections.length-1} onClick={()=>{edit(c=>C.move(c.steps[sIdx].sections,i,i+1));setSelected(i+1);}}>Down</Btn>
-       <Btn disabled={busy||current.sections.length>=25} onClick={()=>{edit(c=>{const copy=C.clone(b);copy.id=C.uid();c.steps[sIdx].sections.splice(i+1,0,copy);});setSelected(i+1);}}>Duplicate</Btn>
-       <Btn tone="critical" disabled={busy} onClick={()=>{edit(c=>c.steps[sIdx].sections.splice(i,1));setSelected(Math.max(0,i-1));}}>Remove</Btn>
-      </s-stack>
-    </s-stack>
-   </s-box>)}
-   <Select label="Section type" value={blockType} options={Object.entries(C.types).map(([value,label])=>choice(value,label))} onChange={setBlockType} disabled={busy}/>
-   <Btn disabled={busy||current.sections.length>=25} onClick={()=>{edit(c=>c.steps[sIdx].sections.push(C.makeBlock(blockType)));setSelected(current.sections.length);}}>Add section</Btn>
-   </s-stack>
-  </s-section></s-grid-item>
-  <s-grid-item><s-section heading="Page preview">
+  <s-grid-item><s-section heading="Add to this page"><s-stack gap="base"><s-paragraph>Add a section and it appears in the page canvas immediately.</s-paragraph><Select label="New section type" value={blockType} options={Object.entries(C.types).map(([value,label])=>choice(value,label))} onChange={setBlockType} disabled={busy}/><Btn variant="primary" disabled={busy||current.sections.length>=25} onClick={()=>{edit(c=>c.steps[sIdx].sections.push(C.makeBlock(blockType)));setSelected(current.sections.length);}}>Add section to page</Btn></s-stack></s-section></s-grid-item>
+  <s-grid-item><s-section heading="Live page canvas">
    <s-stack direction="inline" gap="small"><Btn variant={device==='desktop'?'primary':'secondary'} onClick={()=>setDevice('desktop')}>Desktop</Btn><Btn variant={device==='mobile'?'primary':'secondary'} onClick={()=>setDevice('mobile')}>Mobile</Btn></s-stack>
    <s-box maxInlineSize={device==='mobile'?'375px':'100%'} padding="base" background="subdued" borderRadius="base">
-    <s-stack gap="base">{current.sections.map((b,i)=><s-box key={b.id} background="base" border="base" borderRadius="base" padding="base">
+    <s-stack gap="base">{current.sections.map((b,i)=><s-box key={b.id} background={bIdx===i?'subdued':'base'} border="base" borderRadius="base" padding="base">
      <s-clickable accessibilityLabel={'Edit '+(b.heading||C.types[b.type])} onClick={()=>setSelected(i)}><s-stack gap="small">
-       <s-heading>{b.heading}</s-heading>{b.body&&<s-paragraph>{b.body}</s-paragraph>}
+       <s-stack direction="inline" gap="small" alignItems="center"><s-heading>{b.heading}</s-heading><s-badge tone={bIdx===i?'success':'info'}>{bIdx===i?'Editing':'Click to edit'} · {C.types[b.type]}</s-badge></s-stack>{b.body&&<s-paragraph>{b.body}</s-paragraph>}
        {b.image&&C.safeUrl(b.image)&&<s-image src={b.image} alt="Section image" objectFit="contain" aspectRatio="16/9"/>}
        {b.items.map(x=><s-box key={x.id} padding="base" border="base"><s-heading>{x.heading}</s-heading><s-paragraph>{x.body}</s-paragraph></s-box>)}
        {b.type==='bundle'&&b.products.map(id=>{const p=catalog.products.find(x=>x.id===id);return <s-box key={id} border="base" padding="base">{p?<s-stack direction="inline" gap="small" alignItems="center">{p.image&&<s-thumbnail src={p.image} alt={p.title}/>}<s-text>{p.title}</s-text><s-badge>{p.variants.length} variants</s-badge></s-stack>:<s-text tone="critical">Product not found in current catalog</s-text>}</s-box>;})}
        {b.button&&<s-badge tone="info">{b.button}</s-badge>}
-     </s-stack></s-clickable>
+     </s-stack></s-clickable><s-stack direction="inline" gap="small"><Btn disabled={busy||i===0} onClick={()=>{edit(c=>C.move(c.steps[sIdx].sections,i,i-1));setSelected(i-1);}}>Move up</Btn><Btn disabled={busy||i===current.sections.length-1} onClick={()=>{edit(c=>C.move(c.steps[sIdx].sections,i,i+1));setSelected(i+1);}}>Move down</Btn><Btn disabled={busy||current.sections.length>=25} onClick={()=>{edit(c=>{const copy=C.clone(b);copy.id=C.uid();c.steps[sIdx].sections.splice(i+1,0,copy);});setSelected(i+1);}}>Duplicate</Btn><Btn tone="critical" disabled={busy} onClick={()=>{edit(c=>c.steps[sIdx].sections.splice(i,1));setSelected(Math.max(0,i-1));}}>Remove</Btn></s-stack>
     </s-box>)}</s-stack>
    </s-box>
    <s-paragraph color="subdued">Structural preview only. Shopify theme rendering is checked separately.</s-paragraph>
   </s-section></s-grid-item>
-  <s-grid-item><s-section heading="Edit section">
+  <s-grid-item><s-section heading="Editing visible section">
    {block?<s-stack gap="base">
     <s-badge>{C.types[block.type]}</s-badge>
     {field(block.type==='testimonial'?'Customer name':'Heading',block.heading,v=>setBlock('heading',v),false,busy)}{field(block.type==='testimonial'?'Verified customer quote':'Body copy',block.body,v=>setBlock('body',v),true,busy)}
@@ -187,10 +174,34 @@ function Build({draft,catalog,current,block,sIdx,bIdx,busy,edit,setStage,setSele
      <Btn disabled={busy||!product||block.products.includes(product)||block.products.length>=50} onClick={()=>{setBlock('products',[...block.products,product]);setProduct('');}}>Add product</Btn>
      {block.products.map(id=><s-stack key={id} direction="inline" gap="small" alignItems="center"><s-text>{catalog.products.find(p=>p.id===id)?.title||'Unavailable product'}</s-text><Btn tone="critical" disabled={busy} onClick={()=>setBlock('products',block.products.filter(x=>x!==id))}>Remove</Btn></s-stack>)}
     </s-stack>}
-   </s-stack>:<s-paragraph>Select or add a section.</s-paragraph>}
+   </s-stack>:<s-paragraph>Click a section on the page canvas to edit it.</s-paragraph>}
   </s-section></s-grid-item>
  </s-grid>}
  {current?.type==='Cart / checkout'&&<s-banner tone="info">Checkout remains Shopify-hosted. Siphon does not collect payment details.</s-banner>}
+ </s-stack>;
+}
+function FunnelFlow({draft,busy,edit,setStage,setSelected,setTab}){
+ const [from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState('Next page');
+ const steps=draft.steps,connections=Array.isArray(draft.connections)?draft.connections:[];
+ const byId=id=>steps.find(s=>s.id===id),stepOptions=[choice('','Choose page'),...steps.map(s=>choice(s.id,s.name||s.type))];
+ const openPage=id=>{const i=steps.findIndex(s=>s.id===id);if(i<0)return;setStage(i);setSelected(0);setTab('Build');};
+ return <s-stack gap="base">
+  <s-section heading="Funnel flow"><s-stack gap="base">
+   <s-banner tone="info">This is the decision map for the funnel. Build pages in the canvas, then connect them here with normal paths, cross-sells, upsells, downsells, order bumps, and post-purchase offers.</s-banner>
+   <s-grid gridTemplateColumns="repeat(auto-fit, minmax(220px, 1fr))" gap="base">
+    <s-grid-item><Select label="From page" value={from} options={stepOptions} onChange={setFrom} disabled={busy}/></s-grid-item>
+    <s-grid-item><Select label="To page" value={to} options={stepOptions} onChange={setTo} disabled={busy}/></s-grid-item>
+    <s-grid-item><Select label="Connection" value={kind} options={['Next page','Cross-sell','Order bump','Upsell accepted','Upsell declined','Downsell accepted','Downsell declined','Post-purchase upsell','Purchase complete','Exit']} onChange={setKind} disabled={busy}/></s-grid-item>
+    <s-grid-item><Btn variant="primary" disabled={busy||!from||!to||from===to||connections.some(c=>c.from===from&&c.to===to&&c.kind===kind)} onClick={()=>edit(c=>{c.connections=Array.isArray(c.connections)?c.connections:[];c.connections.push({id:C.uid(),from,to,kind});})}>Connect pages</Btn></s-grid-item>
+   </s-grid>
+  </s-stack></s-section>
+  <s-section heading="Live flowchart"><s-stack gap="base">
+   {steps.map((step,i)=>{const outgoing=connections.filter(c=>c.from===step.id);return <s-box key={step.id} border="base" borderRadius="base" padding="base" background="subdued"><s-stack gap="small">
+    <s-stack direction="inline" gap="small" alignItems="center"><Btn variant="primary" onClick={()=>openPage(step.id)}>{step.name||step.type}</Btn><s-badge>{step.type}</s-badge><s-text>{step.path||'No planned path yet'}</s-text></s-stack>
+    {outgoing.length?outgoing.map(link=>{const target=byId(link.to);return <s-stack key={link.id} direction="inline" gap="small" alignItems="center"><s-badge tone="info">{link.kind}</s-badge><s-text>leads to</s-text><Btn onClick={()=>openPage(link.to)}>{target?.name||'Missing page'}</Btn><Btn tone="critical" disabled={busy} onClick={()=>edit(c=>{c.connections=(c.connections||[]).filter(x=>x.id!==link.id);})}>Remove connection</Btn></s-stack>;}):<s-text color="subdued">No outgoing connection yet.</s-text>}
+    {i===steps.length-1&&<s-text color="subdued">End of the current page order.</s-text>}
+   </s-stack></s-box>;})}
+  </s-stack></s-section>
  </s-stack>;
 }
 function BrandKit({draft,busy,edit}){

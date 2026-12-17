@@ -12,7 +12,7 @@ const SiphonCore = (() => {
   const makeBlock=(type)=>({id:uid(),type,heading:({hero:'Headline',copy:'Explain your offer',benefits:'Benefits',proof:'Evidence and reviews',testimonial:'Customer name',faq:'Frequently asked questions',bundle:'Choose your products',image:'Photo',button:'Button label',cta:'Take the next step'})[type]||'Section',body:type==='testimonial'?'Add a verified customer quote.':'',button:type==='button'?'Button label':'',url:'',image:'',authorRole:'',proofSource:'',claimStatus:'Not reviewed',items:type==='benefits'||type==='faq'||type==='proof'?[{id:uid(),heading:type==='faq'?'Question':'Item',body:''}]:[],products:[],padding:36,color:'scheme-1'});
   const makeStep=(type='Landing page',name=type)=>({id:uid(),name,type,handle:slug(name),path:'',job:'',handoffIn:'',handoffOut:'',sections:type==='Cart / checkout'?[]:[makeBlock('hero'),makeBlock('cta')]});
   const brandDefaults=()=>({name:'Modern Yoyos',ink:'#181b24',accent:'#ffce00',secondary:'#18233d',background:'#ffffff',radius:6,headingFont:'Arial, sans-serif',bodyFont:'Arial, sans-serif',buttonStyle:'Solid'});
-  const newCampaign=(name='Untitled funnel')=>({id:uid(),name,brand:brandDefaults(),objective:'Purchase',channel:'Organic / email',awareness:'Product-aware',route:routes[0],mechanism:mechanism[0],falsifier:'',secondRoute:'',stop:'',buyer:'',offer:'',objections:'',proof:'',constraints:'No unverified claims or false urgency. Shopify checkout is the source of truth.',utmSource:'',utmMedium:'',utmCampaign:slug(name),approved:false,steps:[makeStep('Landing page','Offer page'),makeStep('Cart / checkout','Shopify checkout')],offers:[],experiments:[],metrics:[],revisions:[],revision:0,status:'Draft',updated:new Date().toISOString()});
+  const newCampaign=(name='Untitled funnel')=>({id:uid(),name,brand:brandDefaults(),objective:'Purchase',channel:'Organic / email',awareness:'Product-aware',route:routes[0],mechanism:mechanism[0],falsifier:'',secondRoute:'',stop:'',buyer:'',offer:'',objections:'',proof:'',constraints:'No unverified claims or false urgency. Shopify checkout is the source of truth.',utmSource:'',utmMedium:'',utmCampaign:slug(name),approved:false,steps:[makeStep('Landing page','Offer page'),makeStep('Cart / checkout','Shopify checkout')],connections:[],offers:[],experiments:[],metrics:[],revisions:[],revision:0,status:'Draft',updated:new Date().toISOString()});
   const availableVariant=p=>p?.variants?.find(v=>v.available);
   const itemFor=p=>{const v=availableVariant(p);return v?{variantId:v.id,quantity:1}:null;};
   const byHandle=(catalog,handle)=>catalog?.products?.find(p=>p.handle===handle);
@@ -63,6 +63,17 @@ const SiphonCore = (() => {
     Object.assign(thanks,{handle:'thanks',path:'/pages/thanks',job:'Confirm the purchase and end the offer sequence cleanly.',handoffIn:'Checkout completed or yoyo downsell declined.',handoffOut:'No additional offer.'});
     thanks.sections=[mk('hero','Your maintenance refresh is on the way','Thanks for giving your current throws the attention they deserve.',{claimStatus:'No factual claim'})];
     campaign.steps=[guide,sales,superPack,checkout,upsell,downsell,thanks];
+    campaign.connections=[
+      {id:uid(),from:guide.id,to:sales.id,kind:'Next page'},
+      {id:uid(),from:sales.id,to:superPack.id,kind:'Cross-sell'},
+      {id:uid(),from:superPack.id,to:checkout.id,kind:'Checkout'},
+      {id:uid(),from:checkout.id,to:upsell.id,kind:'Post-purchase upsell'},
+      {id:uid(),from:upsell.id,to:checkout.id,kind:'Upsell accepted'},
+      {id:uid(),from:upsell.id,to:downsell.id,kind:'Upsell declined'},
+      {id:uid(),from:downsell.id,to:checkout.id,kind:'Downsell accepted'},
+      {id:uid(),from:downsell.id,to:thanks.id,kind:'Downsell declined'},
+      {id:uid(),from:checkout.id,to:thanks.id,kind:'Purchase complete'}
+    ];
     campaign.offers=[
       offer('MODERN YOYO PADS purchase','Pre-checkout',{description:'Primary pads selection from the sales page.',trigger:'Guide or direct product visit.',declinePath:'Offer Super Pack as the broader maintenance route.',items:padItem?[padItem]:[]}),
       offer('Super Pack bundle','Pre-checkout',{description:'Pads-and-bearings bundle route.',trigger:'Buyer needs more than a pad refresh.',declinePath:'Continue to checkout with the primary pads choice.',items:superPackItems}),
