@@ -13,6 +13,64 @@ const SiphonCore = (() => {
   const makeStep=(type='Landing page',name=type)=>({id:uid(),name,type,handle:slug(name),path:'',job:'',handoffIn:'',handoffOut:'',sections:type==='Cart / checkout'?[]:[makeBlock('hero'),makeBlock('cta')]});
   const brandDefaults=()=>({name:'Modern Yoyos',ink:'#181b24',accent:'#ffce00',secondary:'#18233d',background:'#ffffff',radius:6,headingFont:'Arial, sans-serif',bodyFont:'Arial, sans-serif',buttonStyle:'Solid'});
   const newCampaign=(name='Untitled funnel')=>({id:uid(),name,brand:brandDefaults(),objective:'Purchase',channel:'Organic / email',awareness:'Product-aware',route:routes[0],mechanism:mechanism[0],falsifier:'',secondRoute:'',stop:'',buyer:'',offer:'',objections:'',proof:'',constraints:'No unverified claims or false urgency. Shopify checkout is the source of truth.',utmSource:'',utmMedium:'',utmCampaign:slug(name),approved:false,steps:[makeStep('Landing page','Offer page'),makeStep('Cart / checkout','Shopify checkout')],offers:[],experiments:[],metrics:[],revisions:[],revision:0,status:'Draft',updated:new Date().toISOString()});
+  const availableVariant=p=>p?.variants?.find(v=>v.available);
+  const itemFor=p=>{const v=availableVariant(p);return v?{variantId:v.id,quantity:1}:null;};
+  const byHandle=(catalog,handle)=>catalog?.products?.find(p=>p.handle===handle);
+  const offer=(name,type,details={})=>({id:uid(),name,type,description:'',trigger:'',declinePath:'',priceNote:'',items:[],...details});
+  function newPadsFunnel(catalog={products:[]}){
+    const pads=byHandle(catalog,'hollywood-pads-19mm-clear-slim-pads');
+    const ct=byHandle(catalog,'yyf-center-trak-bearing-c-size-hand-tested');
+    const kk=byHandle(catalog,'dif-e-yo-konkave-bearing-c-size-10-ball-hand-tested');
+    const padItem=itemFor(pads);
+    const superPackItems=[itemFor(pads),itemFor(ct),itemFor(kk)].filter(Boolean);
+    const mk=(type,heading,body,extra={})=>({...makeBlock(type),heading,body,...extra});
+    const campaign=newCampaign('Pads maintenance to Super Pack funnel');
+    Object.assign(campaign,{objective:'Purchase',channel:'Organic search / email',awareness:'Problem-aware',route:'Embedded-mechanism',secondRoute:'Direct / product-first',mechanism:'Embedded product explanation',buyer:'Yoyo players who need help diagnosing response, fit, hardness, or bearing maintenance before buying replacement hardware.',offer:'A free, useful maintenance guide earns the visit. MODERN YOYO PADS solve the immediate response problem. The Super Pack broadens the repair and refresh order. A yoyo offer appears only after checkout intent.',falsifier:'If guide visitors already know exactly what they need, test a direct pads offer as the alternate route.',stop:'The player understands fit and feel, can buy pads or build a hardware bundle, and sees at most one declining-price yoyo ladder after the primary purchase decision.',objections:'Will 19 mm pads fit? Which hardness should I choose? Do I need pads, bearings, or both? Why buy a yoyo today? What is the actual discounted price?',proof:'Use only approved maintenance guidance, cleared customer reviews, and current Shopify catalog data. Do not imply a deal, player result, or compatibility claim that has not been verified.',constraints:'Guide and offer pages are drafts until reviewed. Shopify checkout remains the payment source of truth. Discounted yoyo prices require a separately verified Shopify discount or selling-plan configuration before launch.',utmSource:'organic',utmMedium:'content',utmCampaign:'pads-maintenance-super-pack'});
+    const guide=makeStep('Presell / advertorial','Yoyo pad maintenance guide');
+    Object.assign(guide,{handle:'yoyo-pad-maintenance',path:'/pages/yoyo-pad-maintenance',job:'Deliver enough maintenance value that a player can diagnose their next replacement purchase with confidence.',handoffIn:'Organic search, support links, email, and social posts about maintenance.',handoffOut:'Player clicks into MODERN YOYO PADS after understanding timing, fit, and feel.'});
+    guide.sections=[
+      mk('hero','Yoyo pad maintenance','Learn when response pads need replacing, how to check fit, and how to choose a feel that matches your throw.',{claimStatus:'Needs proof',proofSource:'Approved HMY yoyo pad maintenance guide'}),
+      mk('benefits','Start with the question you actually have','',{items:[
+        {id:uid(),heading:'When do I need new pads?',body:'Use the guide to inspect response before assuming the whole yoyo is worn out.'},
+        {id:uid(),heading:'Will 19 mm pads fit?',body:'Size C is a strong indicator, not proof of fit. Check the pad well and the yoyo maker guidance.'},
+        {id:uid(),heading:'Which hardness should I choose?',body:'Use response feel and binding preference to choose a starting point.'}
+      ],claimStatus:'Needs proof',proofSource:'Approved HMY yoyo pad maintenance guide'}),
+      mk('cta','Ready to refresh response?','Move from the guide to the pad choices built for everyday maintenance.',{button:'Choose MODERN YOYO PADS',url:'/products/hollywood-pads-19mm-clear-slim-pads',claimStatus:'No factual claim'})
+    ];
+    const sales=makeStep('Offer page','MODERN YOYO PADS sales page');
+    Object.assign(sales,{handle:'modern-yoyo-pads',path:'/products/hollywood-pads-19mm-clear-slim-pads',job:'Help the player choose the right pads without losing the education and fit context they just earned.',handoffIn:'Maintenance guide CTA or direct product traffic.',handoffOut:'Buyer selects pads or chooses the Super Pack for a fuller maintenance refresh.'});
+    sales.sections=[
+      mk('hero','MODERN YOYO PADS','Choose replacement pads with the feel and fit context you need to make the right call.',{claimStatus:'Needs proof',proofSource:'Approved product specifications'}),
+      mk('bundle','Choose your pads','Start with the available pad options, then build out the rest of your maintenance kit if you need bearings too.',{products:pads?[pads.id]:[],claimStatus:'Needs proof',proofSource:'Live Shopify catalog'}),
+      mk('cta','Need more than pads?','Build a Super Pack with the hardware you actually need.',{button:'Build your Super Pack',url:'/pages/super-pack',claimStatus:'No factual claim'})
+    ];
+    const superPack=makeStep('Offer page','Super Pack bundle builder');
+    Object.assign(superPack,{handle:'super-pack',path:'/pages/super-pack',job:'Let a player assemble a practical pads-and-bearings refresh bundle without forcing a one-size-fits-all kit.',handoffIn:'Pads sales page, hardware traffic, or direct bundle traffic.',handoffOut:'Buyer proceeds to Shopify checkout with the products they chose.'});
+    superPack.sections=[
+      mk('hero','Don’t Buy Another Yoyo. Breathe New Life Into The Yoyos You Already Own!','Build the maintenance kit your current throws actually need.',{claimStatus:'Needs proof',proofSource:'Approved Super Pack sales copy'}),
+      mk('bundle','Make your bundle now','Choose pads and bearings for your own maintenance kit.',{products:[pads,ct,kk].filter(Boolean).map(p=>p.id),claimStatus:'Needs proof',proofSource:'Live Shopify catalog'}),
+      mk('cta','Take your bundle to checkout','Your exact product selection and final price stay in Shopify checkout.',{button:'Continue to checkout',url:'/cart',claimStatus:'No factual claim'})
+    ];
+    const checkout=makeStep('Cart / checkout','Shopify checkout');
+    Object.assign(checkout,{handle:'checkout',path:'/checkout',job:'Collect payment in Shopify and preserve the selected pads or bundle.',handoffIn:'Pads sale or Super Pack selection.',handoffOut:'After the primary purchase decision, show one relevant yoyo offer.'});
+    const upsell=makeStep('Pre-checkout upsell','Discounted yoyo upsell');
+    Object.assign(upsell,{handle:'yoyo-upsell',path:'/pages/yoyo-upsell',job:'Offer one discounted yoyo only after a pads or Super Pack purchase decision, with a real price and no invented urgency.',handoffIn:'Primary purchase accepted or checkout intent established.',handoffOut:'Accept moves to checkout. Decline moves once to the further-discounted yoyo downsell.'});
+    upsell.sections=[mk('hero','Want to add a yoyo while you are here?','Choose the yoyo and customer-facing offer price in Siphon before this step can be released.',{claimStatus:'No factual claim'})];
+    const downsell=makeStep('Pre-checkout downsell','Further-discounted yoyo downsell');
+    Object.assign(downsell,{handle:'yoyo-downsell',path:'/pages/yoyo-downsell',job:'Give a buyer who declined the first yoyo offer one lower-price option, then end the offer sequence.',handoffIn:'Upsell declined.',handoffOut:'Accept moves to checkout. Decline exits cleanly to thank you without another offer.'});
+    downsell.sections=[mk('hero','One last yoyo option','This is the lower-price version of the same yoyo offer. Select the product and real price before release.',{claimStatus:'No factual claim'})];
+    const thanks=makeStep('Thank you','Thank you');
+    Object.assign(thanks,{handle:'thanks',path:'/pages/thanks',job:'Confirm the purchase and end the offer sequence cleanly.',handoffIn:'Checkout completed or yoyo downsell declined.',handoffOut:'No additional offer.'});
+    thanks.sections=[mk('hero','Your maintenance refresh is on the way','Thanks for giving your current throws the attention they deserve.',{claimStatus:'No factual claim'})];
+    campaign.steps=[guide,sales,superPack,checkout,upsell,downsell,thanks];
+    campaign.offers=[
+      offer('MODERN YOYO PADS purchase','Pre-checkout',{description:'Primary pads selection from the sales page.',trigger:'Guide or direct product visit.',declinePath:'Offer Super Pack as the broader maintenance route.',items:padItem?[padItem]:[]}),
+      offer('Super Pack bundle','Pre-checkout',{description:'Pads-and-bearings bundle route.',trigger:'Buyer needs more than a pad refresh.',declinePath:'Continue to checkout with the primary pads choice.',items:superPackItems}),
+      offer('Discounted yoyo upsell','Upsell',{description:'One yoyo offer after the primary purchase decision. Select the specific yoyo and enter the actual price before release.',trigger:'Primary offer accepted or checkout intent established.',declinePath:'Show the further-discounted yoyo downsell once.',priceNote:'Required: yoyo variant, customer-facing discounted price, and discount mechanism.'}),
+      offer('Further-discounted yoyo downsell','Downsell',{description:'One lower-price yoyo offer after the first yoyo offer is declined. Use the same yoyo only if that is the intended ladder.',trigger:'Discounted yoyo upsell declined.',declinePath:'Exit to thank you with no further offer.',priceNote:'Required: yoyo variant, lower customer-facing price, and discount mechanism.'})
+    ];
+    return campaign;
+  }
   const productIds=(catalog)=>catalog.products.map(p=>p.id);
   const pick=(catalog,handle)=>catalog.products.find(p=>p.handle===handle)?.id;
   function seed(catalog){
@@ -78,6 +136,6 @@ const SiphonCore = (() => {
   }
   function counts(m){return {visit:+m.visitors||0,advance:+m.advanced||0,sale:+m.purchases||0,revenue:+m.revenue||0};}
   function conversion(n,d){return d>0?n/d:null;}
-  return {uid,clone,esc,slug,safeUrl,types,routes,mechanism,steps,makeBlock,makeStep,newCampaign,brandDefaults,seed,checkpoint,restore,move,cartLink,utmLink,preflight,compileTemplate,exportCampaign,counts,conversion,productIds};
+  return {uid,clone,esc,slug,safeUrl,types,routes,mechanism,steps,makeBlock,makeStep,newCampaign,newPadsFunnel,brandDefaults,seed,checkpoint,restore,move,cartLink,utmLink,preflight,compileTemplate,exportCampaign,counts,conversion,productIds};
 })();
 export default SiphonCore;

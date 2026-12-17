@@ -37,6 +37,7 @@ function App(){
  useEffect(()=>{refresh();},[]);
  function choose(record){if(dirty||saving)return;setDraft(C.clone(record.campaign));setBase(record.updatedAt);setStage(0);setSelected(0);setTab('Build');setInfo('');}
  function make(){if(dirty||saving||!newName.trim())return;setDraft(C.newCampaign(newName.trim()));setBase(null);setNewName('');setDirty(true);setStage(0);setSelected(0);setTab('Build');}
+ function makePadsFunnel(){if(dirty||saving||!loaded)return;setDraft(C.newPadsFunnel(catalog));setBase(null);setDirty(true);setStage(0);setSelected(0);setTab('Build');setInfo('Pads funnel blueprint created as a draft. Select the yoyo and verified deal terms before launch.');}
  function edit(fn,approvalChange=false){
    if(saveLock.current||loading)return;
    setDraft(prev=>{if(!prev)return prev;const next=C.clone(prev);fn(next);if(!approvalChange){next.approved=false;next.status='Draft';}return next;});setDirty(true);setInfo('');
@@ -87,6 +88,7 @@ function App(){
       <Btn variant="primary" onClick={make} disabled={busy||dirty||!newName.trim()||!loaded}>Create funnel</Btn>
       <Btn onClick={()=>setShowImport(!showImport)} disabled={busy||dirty||!loaded}>Import campaign</Btn>
      </s-stack>
+     <s-box border="base" borderRadius="base" padding="base" background="subdued"><s-stack gap="small"><s-heading>Pads maintenance to Super Pack funnel</s-heading><s-paragraph>Guide entry page → MODERN YOYO PADS → Super Pack → Shopify checkout → discounted yoyo upsell → lower-price yoyo downsell → thank you.</s-paragraph><s-paragraph color="subdued">Creates an editable draft with current catalog references. It does not publish storefront pages or create a discount.</s-paragraph><Btn variant="primary" onClick={makePadsFunnel} disabled={busy||dirty||!loaded}>Create Pads Funnel blueprint</Btn></s-stack></s-box>
      {showImport&&<s-stack gap="base">{field('Paste a Siphon campaign JSON export',importText,setImport,true,busy||dirty)}<Btn onClick={importDraft} disabled={busy||dirty||!importText.trim()}>Import as draft</Btn></s-stack>}
      {records.length>0?<s-table>
        <s-table-header-row><s-table-header listSlot="primary">Funnel</s-table-header><s-table-header listSlot="labeled">Revision</s-table-header><s-table-header listSlot="labeled">Steps</s-table-header><s-table-header listSlot="labeled">Status</s-table-header><s-table-header listSlot="labeled">Action</s-table-header></s-table-header-row>
@@ -109,7 +111,7 @@ function App(){
      {tab==='Export'&&<Export draft={draft} catalog={catalog}/>}
     </s-stack>
    </s-section>}
-   <s-paragraph color="subdued">Development release Rev A-04. Saves only app-owned drafts. Storefront publishing, discounts and checkout changes are not enabled.</s-paragraph>
+   <s-paragraph color="subdued">Development release Rev A-06. Saves only app-owned drafts. Storefront publishing, discounts and checkout changes are not enabled.</s-paragraph>
   </s-stack>
  </s-page>;
 }
@@ -131,6 +133,7 @@ function Build({draft,catalog,current,block,sIdx,bIdx,busy,edit,setStage,setSele
  {current&&<s-section heading="Page settings">
   {field('Page name',current.name,v=>setStep('name',v),false,busy)}
   {field('Page handle',current.handle,v=>setStep('handle',C.slug(v)),false,busy)}
+  {field('Planned storefront path',current.path,v=>setStep('path',v),false,busy)}
   {field('What must this step accomplish?',current.job,v=>setStep('job',v),true,busy)}
   {field('Incoming handoff',current.handoffIn,v=>setStep('handoffIn',v),false,busy)}
   {field('Outgoing handoff',current.handoffOut,v=>setStep('handoffOut',v),false,busy)}
@@ -231,6 +234,10 @@ function Offers({draft,catalog,edit,busy}){
   {o&&<s-stack gap="base">
     {field('Offer name',o.name,v=>edit(c=>{c.offers[offerIdx].name=v;}),false,busy)}
     <Select label="Offer type" value={o.type||'Pre-checkout'} options={['Pre-checkout','Order bump','Upsell','Downsell']} onChange={v=>edit(c=>{c.offers[offerIdx].type=v;})} disabled={busy}/>
+    {field('Offer role and buyer-facing description',o.description,v=>edit(c=>{c.offers[offerIdx].description=v;}),true,busy)}
+    {field('When should this offer appear?',o.trigger,v=>edit(c=>{c.offers[offerIdx].trigger=v;}),true,busy)}
+    {field('What happens when it is declined?',o.declinePath,v=>edit(c=>{c.offers[offerIdx].declinePath=v;}),true,busy)}
+    {field('Customer-facing price note',o.priceNote,v=>edit(c=>{c.offers[offerIdx].priceNote=v;}),false,busy)}
     <Select label="Product" value={product} options={[choice('','Choose product'),...catalog.products.map(p=>choice(p.id,p.title))]} onChange={v=>{setProduct(v);setVariant('');}} disabled={busy}/>
     <Select label="Variant" value={variant} options={[choice('','Choose variant'),...(p?.variants||[]).filter(v=>v.available).map(v=>choice(v.id,v.title+' | '+catalog.currency+' '+v.price))]} onChange={setVariant} disabled={busy}/>
     <s-number-field label="Quantity" value={quantity} min={1} disabled={busy} onInput={e=>setQuantity(text(e))}/>
@@ -240,7 +247,7 @@ function Offers({draft,catalog,edit,busy}){
     <s-text-area label="Shopify cart link" value={C.cartLink(o.items,catalog.domain)} readOnly rows={2}/>
     <Btn tone="critical" disabled={busy} onClick={()=>{edit(c=>c.offers.splice(offerIdx,1));setOfferIdx(0);}}>Remove offer</Btn>
   </s-stack>}
-  <s-banner tone="info">Offers generate cart links only. Discounts, post-purchase charge logic and live checkout activation are not enabled.</s-banner>
+  <s-banner tone="info">Offers generate cart links only. A price note documents the intended deal, not a live discount. Discounts, post-purchase charge logic and live checkout activation are not enabled.</s-banner>
  </s-stack>;
 }
 function Analytics({draft,edit,busy}){
