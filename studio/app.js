@@ -1,12 +1,14 @@
-import {childKey, childKind, column, copy as clone, duplicate, element, history, id as uid,
-  firstSectionText, locate, migrate, migrateSection, move, nodeCss, row, schema, section as blankSection} from './editor-model.mjs?rev=c02';
-import {esc, inspector, renderNode, sectionList} from './editor-view.mjs?rev=c02';
+import {childKey, childKind, column, copy as clone, element, history, id as uid,
+  firstSectionText, locate, migrate, migrateSection, move, nodeCss, row, schema, section as blankSection} from './editor-model.mjs?rev=c03';
+import {esc, inspector, renderNode, sectionList} from './editor-view.mjs?rev=c03';
+import {brandDefault, effectiveBrand, encodeImage, hydrateBlocks, instantiate, linkedRoot, migrateBrand,
+  propagateBlocks, safeImage, sourceTree, walk, workspaceBytes, workspaceDefault, workspaceLimit} from './workspace.mjs?rev=c03';
+import {assetPanel, brandPanel, libraryPanel} from './workspace-view.mjs?rev=c03';
 
 const API='shopify:admin/api/2026-10/graphql.json';
 const app=document.querySelector('#app');
 
 const slug=x=>String(x||'funnel').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'')||'funnel';
-const brandDefault={name:'Hollywood Modern Yoyos',ink:'#17151e',accent:'#f42b52',paper:'#eee9e4',yellow:'#ffc148',blue:'#6895dd',purple:'#b18be0',radius:12,headingFont:'LCT IptEx',bodyFont:'Space Grotesk'};
 const section=(type,values={})=>({id:uid(),type,heading:'',body:'',button:'',url:'',items:[],products:[],image:'',...values});
 const templates=[
  ['Conversion','hero','Brand hero','Promise, supporting copy, one action',{heading:'Make every throw yours.',body:'The parts that make your yoyo feel like your yoyo.',button:'Shop MODERN YOYO PADS',url:'/collections/pads'}],
@@ -18,7 +20,10 @@ const templates=[
  ['Story','image','Image feature','Image plus a sharp message',{heading:'Show the detail',body:'Choose an image from the asset library or paste an image URL.'}],
  ['Conversion','cta','Closing CTA','A final action without clutter',{heading:'Give your throw fresh response',body:'Pick the feel that fits your yoyo and get back to the trick.',button:'Choose MODERN YOYO PADS',url:'/collections/pads'}],
  ['Structure','header','Minimal header','Brand plus one navigation action',{heading:'HOLLYWOOD MODERN YOYOS',button:'Shop pads',url:'/collections/pads'}],
- ['Structure','footer','Simple footer','Brand close and support line',{heading:'Make it yours.',body:'Hollywood Modern Yoyos'}]
+ ['Structure','footer','Simple footer','Brand close and support line',{heading:'Make it yours.',body:'Hollywood Modern Yoyos'}],
+ ['Proof','text','Guarantee','Explain the terms of an existing guarantee',{heading:'Guarantee',body:'Add your approved terms and eligibility.'}],
+ ['Proof','benefits','Comparison','Compare two options with concrete tradeoffs',{heading:'Compare your options',items:[['Option A','Describe when this option fits.'],['Option B','Describe when this option fits.']]}],
+ ['Story','image','UGC story','Introduce a customer photo and its context',{heading:'How players use it',body:'Add a photo and a cleared customer story.'}]
 ].map(([category,type,name,description,values])=>({id:name.toLowerCase().replaceAll(' ','-'),category,type,name,description,values}));
 
 function seed(){
@@ -30,7 +35,6 @@ function seed(){
 
 async function gql(query,variables={}){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,variables})});if(!r.ok)throw Error('Shopify connection failed ('+r.status+').');const j=await r.json();if(j.errors?.length)throw Error(j.errors.map(x=>x.message).join('; '));return j.data}
 
-function applyBrand(){const b=state.campaign.brand;for(const [k,v] of Object.entries({ink:b.ink,accent:b.accent,paper:b.paper,yellow:b.yellow,blue:b.blue,purple:b.purple,radius:b.radius+'px',heading:`"${b.headingFont}","Arial Black",sans-serif`,body:`"${b.bodyFont}",Arial,sans-serif`}))document.documentElement.style.setProperty('--'+k,v)}
 
 function rail() {
   return `<aside class="page-rail">
@@ -42,8 +46,6 @@ function rail() {
     </div>${sectionList(page(), state)}</aside>`;
 }
 
-function brand(){const b=state.campaign.brand;const swatches=[['ink','Ink'],['accent','Action'],['paper','Paper'],['yellow','Warm yellow'],['blue','Blue'],['purple','Purple']];return `<aside class="properties drawer"><header><div><small>GLOBAL STYLES</small><h2>Brand Kit</h2></div><button data-action="close" class="round" aria-label="Close panel">×</button></header><p>Everything in this funnel inherits these values.</p><div class="swatches">${swatches.map(([k,n])=>`<label><input type="color" data-brand="${k}" value="${esc(b[k])}"><i style="background:${esc(b[k])}"></i>${n}</label>`).join('')}</div><div class="field"><label>Heading font</label><select data-brand="headingFont"><option ${b.headingFont==='LCT IptEx'?'selected':''}>LCT IptEx</option><option ${b.headingFont==='Space Grotesk'?'selected':''}>Space Grotesk</option></select><label>Body font</label><select data-brand="bodyFont"><option ${b.bodyFont==='Space Grotesk'?'selected':''}>Space Grotesk</option><option ${b.bodyFont==='LCT IptEx'?'selected':''}>LCT IptEx</option></select><label>Corner radius</label><input type="number" min="0" max="36" data-brand="radius" value="${esc(b.radius)}"></div><div class="brand-preview"><small>HEADLINE</small><strong>Make it yours.</strong><span>Body copy uses Space Grotesk.</span><span class="action">Action button</span></div></aside>`}
-function library(){const cats=[...new Set(templates.map(x=>x.category))];return `<aside class="properties drawer"><header><div><small>PREBUILT SECTIONS</small><h2>Start with a strong block</h2></div><button data-action="close" class="round" aria-label="Close panel">×</button></header><p>The useful 80 percent. Add one, then edit it on the page.</p>${cats.map(c=>`<section><h3>${c}</h3><div class="template-grid">${templates.filter(x=>x.category===c).map(t=>`<button data-action="template" data-template="${t.id}" class="template"><i class="${t.type}"></i><strong>${esc(t.name)}</strong><small>${esc(t.description)}</small></button>`).join('')}</div></section>`).join('')}</aside>`}
 
 function flow(){return `<main class="flow"><header><div><small>FUNNEL MAP</small><h1>${esc(state.campaign.name)}</h1><p>Design the customer path first, then build each page.</p></div><div><select data-action="branch-type" aria-label="Branch type">${['Super Pack bundle', 'Cross-sell offer', 'Downsell', 'Thank you page'].map(kind => `<option ${state.branchType === kind ? 'selected' : ''}>${kind}</option>`).join('')}</select><button data-action="branch" class="action">Add branch</button></div></header><div class="flow-map">${state.campaign.steps.map((p,i)=>`${i?`<div class="flow-line"><small>${esc(state.campaign.connections.find(x=>x.to===p.id)?.kind||'Branch')}</small></div>`:''}<button class="flow-node ${i===state.selectedPage?'active':''}" data-action="page" data-index="${i}"><small>${esc(p.type)}</small><strong>${esc(p.name)}</strong><span>${esc(p.path)}</span><b>Open page →</b></button>`).join('')}</div></main>`}
 
@@ -52,12 +54,35 @@ const state = {
   device: 'desktop', drawer: null, tab: 'Content', preview: false, moving: '',
   branchType: 'Super Pack bundle', status: 'Loading Siphon…', connected: false,
   saving: false, handle: '', base: '', revisionDirty: false,
+  workspace: workspaceDefault(), workspaceStamp: null,
+  brandScope: 'workspace', assetFolder: '', assetSearch: '', uploading: false,
+
 };
 const changes = history();
 const page = () => state.campaign.steps[state.selectedPage];
 const context = () => ({...state, page: page()});
 const draftKey = 'siphon-studio-draft:' + (new URLSearchParams(location.search).get('shop') || 'standalone');
 const metaobject = '$app:siphon_funnel';
+const workspaceHandle = {type: metaobject, handle: 'siphon-studio-workspace'};
+const revisionQuery = `query StudioRevision($handle: MetaobjectHandleInput!) {
+  metaobjectByHandle(handle: $handle) { updatedAt }
+}`;
+
+function applyBrand() {
+  const brand = effectiveBrand(state.workspace, state.campaign);
+  const scales = {compact: .88, standard: 1, large: 1.18};
+  const fonts = {'Space Grotesk': '"Space Grotesk", Arial, sans-serif',
+    'LCT IptEX': '"LCT IptEX", "Space Grotesk", Arial, sans-serif',
+    'System sans': 'system-ui, sans-serif'};
+  const tokens = {
+    ...Object.fromEntries(['ink','accent','paper','yellow','blue','purple'].map(key => [key, brand[key]])),
+    radius: brand.radius + 'px', 'brand-space': brand.spacing + 'px', 'brand-scale': scales[brand.typeScale] || 1,
+    heading: fonts[brand.headingFont] || fonts['LCT IptEX'], body: fonts[brand.bodyFont] || fonts['Space Grotesk'],
+  };
+  for (const [key, value] of Object.entries(tokens)) document.documentElement.style.setProperty('--' + key, value);
+  document.documentElement.dataset.wpButton = brand.buttonVariant;
+  document.documentElement.dataset.wpCard = brand.cardVariant;
+}
 const loadQuery = `query StudioLoad($after: String) {
   products(first: 50, query: "status:active") { nodes { id title featuredImage { url } } }
   metaobjects(type: "$app:siphon_funnel", first: 50, after: $after) {
@@ -87,9 +112,13 @@ async function load() {
         try {
           const value = entry.values.payload;
           const payload = typeof value === 'string' ? JSON.parse(value) : value;
-          if (payload?.campaign) records.push({...entry, payload});
-        } catch {
-          // A different invalid record must not force Studio into seed mode.
+          if (entry.handle === workspaceHandle.handle) {
+            if (payload?.workspace?.schema !== 1) throw Error('The workspace document cannot be read.');
+            state.workspace = {...workspaceDefault(), ...payload.workspace};
+            state.workspaceStamp = entry.updatedAt;
+          } else if (payload?.campaign) records.push({...entry, payload});
+        } catch (error) {
+          if (entry.handle === workspaceHandle.handle) throw error;
           records.push({...entry, invalid: true});
         }
       }
@@ -112,7 +141,8 @@ async function load() {
     state.payload = record?.payload || {};
     state.base = state.updatedAt || String(raw.revision || 0);
     state.campaign = migrate(raw);
-    state.campaign.brand = {...brandDefault, ...(raw.brand || {})};
+    migrateBrand(state.campaign);
+    hydrateBlocks(state.campaign, state.workspace);
     state.campaign.connections ||= [];
     state.campaign.revisions ||= [];
     state.connected = true;
@@ -122,21 +152,27 @@ async function load() {
   } catch (error) {
     state.connected = false;
     state.campaign = migrate(seed());
+    migrateBrand(state.campaign);
     state.status = 'Local preview. Shopify unavailable: ' + error.message;
   }
   state.lastSaved = clone(state.campaign);
+  state.savedWorkspace = clone(state.workspace);
   state.savedSignature = state.revisionDirty ? null : signature(state.campaign);
-  if (savedDraft?.campaign && savedDraft.handle === state.handle && savedDraft.base === state.base) {
+  if ((savedDraft?.campaign || savedDraft?.workspace) && savedDraft.handle === state.handle &&
+    savedDraft.base === state.base && (savedDraft.workspaceStamp || null) === state.workspaceStamp) {
     try {
-      const recovered = migrate(savedDraft.campaign);
+      if (savedDraft.workspace?.schema === 1) state.workspace = savedDraft.workspace;
+      const recovered = savedDraft.campaign ? migrate(savedDraft.campaign) : state.campaign;
       if (recovered.steps.length) {
         state.campaign = recovered;
+        migrateBrand(state.campaign);
+        hydrateBlocks(state.campaign, state.workspace);
         state.status = 'Local draft restored.';
       }
     } catch {
       state.status = 'The local draft could not be restored.';
     }
-  } else if (savedDraft?.campaign) {
+  } else if (savedDraft?.campaign || savedDraft?.workspace) {
     state.draftConflict = true;
     state.status = 'A draft from a different Shopify revision is stored in this browser. It was retained.';
   }
@@ -151,7 +187,9 @@ function signature(campaign) {
   return JSON.stringify(editable);
 }
 
-const dirty = () => signature(state.campaign) !== state.savedSignature;
+const funnelDirty = () => signature(state.campaign) !== state.savedSignature;
+const workspaceDirty = () => JSON.stringify(state.workspace) !== JSON.stringify(state.savedWorkspace);
+const dirty = () => funnelDirty() || workspaceDirty();
 
 function writeDraft(message) {
   state.status = message;
@@ -160,7 +198,8 @@ function writeDraft(message) {
   } else {
     try {
       localStorage.setItem(draftKey, JSON.stringify({
-        handle: state.handle, base: state.base, campaign: dirty() ? state.campaign : null,
+        handle: state.handle, base: state.base, campaign: funnelDirty() ? state.campaign : null,
+        workspaceStamp: state.workspaceStamp, workspace: workspaceDirty() ? state.workspace : null,
       }));
       if (dirty()) state.status += ' Draft saved in this browser.';
     } catch {
@@ -171,13 +210,21 @@ function writeDraft(message) {
 }
 
 function snapshot() {
-  return {campaign: state.campaign, selectedPage: state.selectedPage, selection: state.selection};
+  return {campaign: state.campaign, workspace: state.workspace, selectedPage: state.selectedPage, selection: state.selection};
 }
 
 function change(message, mutate, repaint = true) {
   const before = clone(snapshot());
   mutate();
-  if (signature(before.campaign) === signature(state.campaign)) return false;
+  if (signature(before.campaign) === signature(state.campaign) &&
+      JSON.stringify(before.workspace) === JSON.stringify(state.workspace)) return false;
+  propagateBlocks(state.campaign, state.workspace, before.campaign);
+  if (workspaceBytes(state.workspace) > workspaceLimit) {
+    Object.assign(state, before);
+    feedback('Workspace storage is full. Use smaller images or fewer library items.');
+    render();
+    return false;
+  }
   changes.push(before);
   writeDraft(message);
   if (repaint) render();
@@ -232,15 +279,34 @@ async function save() {
   state.status = 'Saving Shopify revision…';
   updateStatus();
   const document = clone(state.campaign);
+  const workspace = clone(state.workspace);
+  const saveWorkspace = workspaceDirty();
+  const saveFunnel = funnelDirty();
+  let workspaceSaved = false;
   const handle = {type: metaobject, handle: state.handle || 'funnel-' + slug(document.id)};
   try {
-    if (state.handle) {
-      const current = await gql(`query StudioRevision($handle: MetaobjectHandleInput!) {
-        metaobjectByHandle(handle: $handle) { updatedAt }
-      }`, {handle});
+    if (state.handle && saveFunnel) {
+      const current = await gql(revisionQuery, {handle});
       if (current.metaobjectByHandle?.updatedAt !== state.updatedAt) {
         throw Error('This funnel changed in Shopify. Reload before saving another revision.');
       }
+    }
+    if (saveWorkspace) {
+      const current = await gql(revisionQuery, {handle: workspaceHandle});
+      if ((current.metaobjectByHandle?.updatedAt || null) !== state.workspaceStamp) {
+        throw Error('The workspace changed in Shopify. Reload before saving.');
+      }
+      const result = await gql(saveQuery, {handle: workspaceHandle,
+        values: {name: 'Siphon Studio Workspace', payload: {workspace}}});
+      const {metaobject: saved, userErrors} = result.metaobjectUpsert;
+      if (!saved || userErrors.length) throw Error(userErrors.map(error => error.message).join('; ') || 'Workspace save failed.');
+      state.workspaceStamp = saved.updatedAt;
+      state.savedWorkspace = workspace;
+      workspaceSaved = true;
+    }
+    if (!saveFunnel) {
+      writeDraft('Shopify workspace saved.');
+      return;
     }
     document.revision = (document.revision || 0) + 1;
     document.revisions.push({revision: document.revision, date: new Date().toISOString(), note: 'Saved from Siphon Studio'});
@@ -259,22 +325,12 @@ async function save() {
     state.campaign.revisions = document.revisions;
     writeDraft('Saved Shopify revision ' + document.revision + '.');
   } catch (error) {
-    state.status = 'Save did not complete: ' + error.message;
+    if (workspaceSaved) writeDraft('Workspace saved. Funnel save failed: ' + error.message);
+    else state.status = 'Save did not complete: ' + error.message;
   } finally {
     state.saving = false;
     updateStatus();
   }
-}
-
-function assets() {
-  const target = locate(page(), state.selection)?.node;
-  const images = state.catalog.filter(product => product.featuredImage?.url);
-  return `<aside class="properties wp-inspector drawer"><header><h2>Shopify images</h2>
-    <button data-action="close">Close</button></header>
-    ${target?.type !== 'image' ? '<p>Select an Image element before choosing a product photo.</p>' :
-      `<div class="asset-grid">${images.map(p => `<button class="asset" data-action="asset" data-image="${esc(p.id)}">
-      <img src="${esc(p.featuredImage.url)}" alt=""><strong>${esc(p.title)}</strong></button>`).join('') || '<p>No product images available.</p>'}</div>`}
-    </aside>`;
 }
 
 function build() {
@@ -290,8 +346,8 @@ function build() {
     <p id="wp-move-status" ${state.moving ? '' : 'hidden'}>Choose a highlighted destination or cancel in the inspector.</p>
     <div class="canvas-area"><article class="canvas wp-canvas${device}" id="canvas" tabindex="-1" aria-label="Page canvas">
       ${renderNode(page(), context())}</article></div></main>
-    ${state.drawer === 'brand' ? brand() : state.drawer === 'assets' ? assets() :
-      state.drawer === 'library' ? library() : inspector(page(), state)}</div>`;
+    ${state.drawer === 'brand' ? brandPanel(context()) : state.drawer === 'assets' ? assetPanel(context()) :
+      state.drawer === 'library' ? libraryPanel(context(), templates) : inspector(page(), state)}</div>`;
 }
 
 function preview() {
@@ -323,6 +379,7 @@ function render() {
   if (canvas) canvas.scrollTop = canvasScroll;
   const panel = app.querySelector('.wp-inspector');
   if (panel) panel.scrollTop = inspectorScroll;
+  if (state.drawer === 'assets') refreshAssets();
   if (focus?.dataset.edit || focus?.dataset.action) {
     const owner = focus.closest('[data-node]')?.dataset.node;
     const matches = [...app.querySelectorAll('[data-edit], [data-action]')];
@@ -344,7 +401,7 @@ function updateStatus() {
   app.querySelector('#wp-revision').textContent = state.campaign.revision
     ? 'Revision ' + state.campaign.revision : 'No saved revision';
   app.querySelector('[data-action="recover"]').hidden = !state.connected || !state.campaign.revision ||
-    signature(state.campaign) === signature(state.lastSaved);
+    (signature(state.campaign) === signature(state.lastSaved) && !workspaceDirty());
   for (const [direction, enabled] of [['undo', changes.canUndo], ['redo', changes.canRedo]]) {
     const button = app.querySelector('[data-edit="' + direction + '"]');
     if (button) button.disabled = !enabled;
@@ -409,10 +466,14 @@ function edit(control) {
     return change('Moved.', () => move(page(), node.id, target.parent.id, slot));
   }
   if (action === 'duplicate') return change('Duplicated.', () => {
-    const next = duplicate(node);
+    const block = state.workspace.blocks.find(entry => entry.id === node.blockId);
+    const next = block?.universal ? instantiate(block.tree, block.id) : instantiate(sourceTree(node));
     target.siblings.splice(target.index + 1, 0, next);
     state.selection = next.id;
     state.moving = '';
+  });
+  if (action === 'unlink-block') return change('This use is now independent.', () => {
+    walk(node, child => { delete child.blockId; delete child.sourceId; });
   });
   if (action === 'delete') return change('Removed.', () => {
     target.siblings.splice(target.index, 1);
@@ -446,7 +507,7 @@ function showDestinations(sourceId, touch = false) {
     const key = childKey[parent?.kind];
     const index = Number(slot.dataset.dropSlot);
     const allowed = Boolean(source?.siblings && key && childKind[key] === source.node.kind &&
-      (parent[key] !== source.siblings || (index !== source.index && index !== source.index + 1)));
+      canMove(sourceId, parent.id) && (parent[key] !== source.siblings || (index !== source.index && index !== source.index + 1)));
     slot.classList.toggle('wp-drop-ready', allowed);
     slot.classList.remove('wp-drop-over');
     slot.replaceChildren();
@@ -474,6 +535,99 @@ function relocate(sourceId, drop, focus = false) {
   if (focus) findNode(sourceId)?.querySelector('[data-edit="select"]')?.focus();
 }
 
+function feedback(message) {
+  state.status = message;
+  updateStatus();
+}
+
+function refreshAssets() {
+  const query = state.assetSearch.toLowerCase();
+  const entries = [...app.querySelectorAll('[data-search-entry]')];
+  for (const entry of entries) entry.hidden = !entry.dataset.searchEntry.toLowerCase().includes(query);
+  const empty = app.querySelector('[data-no-assets]');
+  if (empty) empty.hidden = entries.some(entry => !entry.hidden);
+}
+
+function assignAsset(asset) {
+  const node = locate(page(), state.selection)?.node;
+  if (node?.type !== 'image' || !asset) return false;
+  node.content.assetId = asset.id;
+  node.content.alt = asset.alt;
+  delete node.content.url;
+  state.drawer = null;
+  return true;
+}
+
+async function uploadImage(file) {
+  if (!file || state.uploading) return;
+  state.uploading = true;
+  const folder = state.workspace.folders.some(item => item.id === state.assetFolder) ? state.assetFolder : '';
+  render();
+  try {
+    const url = await encodeImage(file);
+    change('Image added to the workspace library.', () => {
+      state.workspace.assets.push({id: uid(), name: file.name.slice(0, 100), alt: '', folder, url});
+      state.assetSearch = '';
+      if (['unfiled', 'shopify'].includes(state.assetFolder)) state.assetFolder = '';
+    });
+  } catch (error) {
+    feedback(error.message);
+  } finally {
+    state.uploading = false;
+    render();
+  }
+}
+
+function insertBlock(block) {
+  if (!block) return;
+  const target = block.tree.kind === 'section' ? page() : locate(page(), state.selection)?.node;
+  const children = childKey[target?.kind];
+  if (childKind[children] !== block.tree.kind || (block.universal && linkedRoot(page(), target.id))) {
+    feedback('Select a compatible unlinked container first.');
+    return;
+  }
+  change('Reusable block inserted.', () => {
+    const node = instantiate(block.tree, block.universal ? block.id : '');
+    target[children].push(node);
+    state.selection = node.id;
+    state.drawer = null;
+  });
+}
+
+function saveBlock(form) {
+  const target = locate(page(), form.closest('[data-inspect]')?.dataset.inspect);
+  if (!target?.siblings) return;
+  const values = new FormData(form);
+  const name = String(values.get('name') || '').trim();
+  if (!name) return;
+  const universal = values.has('universal');
+  let nested = false;
+  walk(target.node, node => { if (node.blockId) nested = true; });
+  if (universal && (nested || linkedRoot(page(), target.node.id))) {
+    feedback('Detach nested linked blocks before creating a Universal block.');
+    return;
+  }
+  change('Reusable block saved to the workspace library.', () => {
+    const block = {id: uid(), name, universal, tree: sourceTree(target.node)};
+    state.workspace.blocks.push(block);
+    if (universal) target.siblings[target.index] = instantiate(block.tree, block.id, target.node, true);
+    state.drawer = 'library';
+  });
+}
+
+function canMove(source, parent) {
+  const from = linkedRoot(page(), source);
+  const to = linkedRoot(page(), parent);
+  if (from?.id === source) return !to;
+  if (to && from?.id !== to.id) {
+    const moved = locate(page(), source)?.node;
+    let containsLinks = false;
+    if (moved) walk(moved, node => { if (node.blockId) containsLinks = true; });
+    if (containsLinks) return false;
+  }
+  return !from || from.id === to?.id;
+}
+
 function action(control) {
   switch (control.dataset.action) {
     case 'page': return choosePage(Number(control.dataset.index));
@@ -484,6 +638,7 @@ function action(control) {
       if (confirm('Restore the last saved Shopify revision? You can undo this change.')) {
         return change('Saved revision restored.', () => {
           state.campaign = clone(state.lastSaved);
+          state.workspace = clone(state.savedWorkspace);
           choosePage(Math.min(state.selectedPage, state.campaign.steps.length - 1), false);
         });
       }
@@ -510,14 +665,25 @@ function action(control) {
     case 'branch': return newPage(state.branchType);
     case 'preview': state.preview = true; return render();
     case 'close-preview': return closePreview();
-    case 'asset': return change('Image selected.', () => {
-      const image = state.catalog.find(p => p.id === control.dataset.image);
-      const node = locate(page(), state.selection)?.node;
-      if (image?.featuredImage && node?.type === 'image') {
-        node.content.url = image.featuredImage.url;
-        node.content.alt ||= image.title;
-        state.drawer = null;
+    case 'brand-inherit': return change('Workspace token restored.', () => {
+      delete state.campaign.brandOverrides[control.dataset.key];
+    });
+    case 'brand-reset': return change('Funnel now uses the workspace Brand Kit.', () => {
+      state.campaign.brandOverrides = {};
+    });
+    case 'insert-block': return insertBlock(state.workspace.blocks.find(block => block.id === control.dataset.block));
+    case 'choose-asset': return change('Image selected.', () => {
+      assignAsset(state.workspace.assets.find(item => item.id === control.dataset.image));
+    });
+    case 'import-photo': return change('Product photo added.', () => {
+      const product = state.catalog.find(item => item.id === control.dataset.image);
+      if (!safeImage(product?.featuredImage?.url)) return;
+      let asset = state.workspace.assets.find(item => item.product === product.id);
+      if (!asset) {
+        asset = {id: uid(), product: product.id, name: product.title, alt: product.title, folder: '', url: product.featuredImage.url};
+        state.workspace.assets.push(asset);
       }
+      if (!assignAsset(asset)) state.assetFolder = 'unfiled';
     });
   }
 }
@@ -570,20 +736,64 @@ function refreshSectionLabels() {
   }
 }
 
+app.addEventListener('submit', event => {
+  if (event.target.matches('[data-folder-form]')) {
+    event.preventDefault();
+    const name = String(new FormData(event.target).get('name') || '').trim();
+    if (!name || state.workspace.folders.some(folder => folder.name.toLowerCase() === name.toLowerCase())) {
+      feedback('Use a unique folder name.');
+      return;
+    }
+    change('Folder created.', () => {
+      const folder = {id: uid(), name};
+      state.workspace.folders.push(folder);
+      state.assetFolder = folder.id;
+      state.assetSearch = '';
+    });
+  } else if (event.target.matches('[data-block-form]')) {
+    event.preventDefault();
+    saveBlock(event.target);
+  }
+});
+
 app.addEventListener('input', event => {
   if (event.target.matches('.wp-code')) event.target.setCustomValidity('');
+  if (event.target.matches('[data-asset-search]')) {
+    state.assetSearch = event.target.value;
+    refreshAssets();
+  }
 });
 
 app.addEventListener('change', event => {
   const input = event.target;
   if (input.dataset.action === 'branch-type') state.branchType = input.value;
+  if (input.matches('[data-brand-scope]')) { state.brandScope = input.value; return render(); }
+  if (input.matches('[data-asset-folder]')) { state.assetFolder = input.value; return render(); }
+  if (input.matches('[data-upload]')) return uploadImage(input.files[0]);
+  if (input.dataset.assetAlt || input.dataset.assetMove) {
+    const asset = state.workspace.assets.find(item => item.id === (input.dataset.assetAlt || input.dataset.assetMove));
+    if (!asset) return;
+    const updated = change('Image details updated.', () => {
+      if (input.dataset.assetAlt) asset.alt = input.value;
+      else asset.folder = input.value;
+    }, Boolean(input.dataset.assetMove));
+    if (updated && input.dataset.assetAlt) {
+      input.closest('[data-search-entry]').dataset.searchEntry = asset.name + ' ' + asset.alt;
+      refreshAssets();
+    }
+    return;
+  }
   if (input.matches('[data-name]')) {
     change('Funnel name updated.', () => { state.campaign.name = input.value; }, false);
   }
   if (input.dataset.brand) {
+    if (!input.reportValidity()) return;
     change('Brand updated.', () => {
-      state.campaign.brand[input.dataset.brand] = input.type === 'number' ? Number(input.value) : input.value;
+      const tokens = state.brandScope === 'workspace' ? state.workspace.brand : state.campaign.brandOverrides;
+      tokens[input.dataset.brand] = input.type === 'number' ? Number(input.value) : input.value;
     }, false);
+    const inherit = input.closest('.wp2-setting')?.querySelector('[data-action="brand-inherit"]');
+    if (inherit) inherit.disabled = false;
     applyBrand();
   }
   if (!input.dataset.property) return;
@@ -606,14 +816,19 @@ app.addEventListener('change', event => {
     else {
       (target[path[0]] ||= {})[path[1]] = value;
       if (path[1] === 'products') target.content.showDefault = false;
+      if (path[1] === 'url' && target.type === 'image') delete target.content.assetId;
     }
   }, false);
   if (!updated) return;
   refreshSectionLabels();
+  if (linkedRoot(page(), key)) {
+    render();
+    return;
+  }
   const onCanvas = findNode(key);
   if (onCanvas && !state.moving) {
     const updated = document.createElement('template');
-    updated.innerHTML = renderNode(target, context());
+    updated.innerHTML = renderNode(locate(page(), key).node, context());
     const next = updated.content.firstElementChild;
     onCanvas.style.cssText = next.style.cssText;
     const bar = onCanvas.firstElementChild;
@@ -656,7 +871,21 @@ app.addEventListener('input', event => {
 
 app.addEventListener('focusout', event => {
   if (!event.target.dataset.inline || !inlineBefore) return;
-  if (signature(inlineBefore.campaign) !== signature(state.campaign)) changes.push(inlineBefore);
+  if (signature(inlineBefore.campaign) !== signature(state.campaign)) {
+    const source = event.target.closest('[data-node]')?.dataset.node;
+    const shared = linkedRoot(page(), source);
+    propagateBlocks(state.campaign, state.workspace, inlineBefore.campaign);
+    if (shared) {
+      for (const input of app.querySelectorAll('#canvas [data-inline]')) {
+        const key = input.closest('[data-node]').dataset.node;
+        const updated = locate(page(), key)?.node.content?.[input.dataset.inline];
+        if (typeof updated === 'string' && input.innerText !== updated) input.innerText = updated;
+      }
+      refreshSectionLabels();
+    }
+    changes.push(inlineBefore);
+    writeDraft('Copy updated.');
+  }
   inlineBefore = null;
   updateStatus();
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## Rev C-03 | WP-2 development candidate | 2026-12-18
+
+- Added a shop workspace Brand Kit with funnel and element overrides. Preserved prior custom brand values as funnel overrides.
+- Added a searchable workspace image library with folders, uploads, alt text, and Shopify catalog photos.
+- Added HMY section presets, independent reusable blocks and Universal blocks that update linked uses.
+- HMY-SIP-SCP-001 Revision A status: WP-2 acceptance verified in the authenticated Shopify development preview on desktop and at iPhone width. Permanent release remains on Rev C-02.
+
 ## Rev C-02 | Canvas controls review | 2026-12-17
 
 - Removed persistent canvas labels. Structure colors and controls appear on hover or keyboard focus, with selection controls for touch.

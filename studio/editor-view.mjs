@@ -1,4 +1,5 @@
-import {childKey, elements, firstSectionText, locate, nodeCss, nodeLabel} from './editor-model.mjs?rev=c02';
+import {childKey, elements, firstSectionText, locate, nodeCss, nodeLabel} from './editor-model.mjs?rev=c03';
+import {linkedRoot, safeImage} from './workspace.mjs?rev=c03';
 
 const tabs = ['Content', 'Style', 'Layout', 'Visibility', 'Advanced'];
 export const esc = value => String(value ?? '').replace(/[&<>'"]/g, char => ({
@@ -37,7 +38,8 @@ function content(node, context, preview) {
     }
     case 'text': return `<p${inline('text', 'Paragraph copy')}>${esc(c.text)}</p>`;
     case 'image': {
-      const url = safeUrl(c.url, true);
+      const asset = context.workspace.assets.find(entry => entry.id === c.assetId);
+      const url = asset && safeImage(asset.url) ? esc(asset.url) : safeUrl(c.url, true);
       return url ? `<img class="wp-image" src="${url}" alt="${esc(c.alt)}">`
         : '<span class="wp-placeholder">Add an image URL in Content</span>';
     }
@@ -74,7 +76,11 @@ function appearance(node) {
     if (/^#[a-f\d]{6}$/i.test(style[key])) declarations.push(property + ':' + style[key]);
   }
   if (['left', 'center', 'right'].includes(style.align)) declarations.push('text-align:' + style.align);
-  if (Number.isInteger(style.radius)) declarations.push('border-radius:' + style.radius + 'px');
+  if (/^#[a-f\d]{6}$/i.test(style.actionColor)) declarations.push('--node-action:' + style.actionColor);
+  if (Number.isInteger(style.radius)) {
+    declarations.push('border-radius:' + style.radius + 'px');
+    declarations.push('--node-radius:' + style.radius + 'px');
+  }
   if (Number.isInteger(layout.padding)) declarations.push('--node-padding:' + layout.padding + 'px');
   if (Number.isInteger(layout.gap)) declarations.push('--node-gap:' + layout.gap + 'px');
   for (const [property, value] of nodeCss(node.customCss).declarations) {
@@ -150,7 +156,7 @@ export function renderNode(node, context, preview = false) {
   const legacy = ['hero', 'header', 'footer', 'cta'].includes(node.legacyType) ? ' ' + node.legacyType : '';
   const kind = ['page', 'section', 'row', 'column', 'element'].includes(node.kind) ? node.kind : 'element';
   return `<div data-node="${esc(node.id)}" class="wp-node wp-${kind}${legacy}${selected && !preview ? ' wp-selected' : ''}${children && !children.length ? ' wp-empty' : ''}"
-      style="${appearance(node)}">${controls}${body}</div>`;
+      data-button-variant="${['solid', 'outline', 'quiet'].includes(node.style?.buttonVariant) ? node.style.buttonVariant : ''}" style="${appearance(node)}">${controls}${body}</div>`;
 }
 
 function selectField(key, label, options, values, multiple = false) {
@@ -200,6 +206,9 @@ export function inspector(page, context) {
         input('style.background', 'Background (#RRGGBB)', node.style?.background, 'pattern="#[A-Fa-f0-9]{6}"') +
         selectField('style.align', 'Alignment', [['', 'Inherit'], ['left', 'Left'], ['center', 'Center'], ['right', 'Right']], [node.style?.align || '']) +
         input('style.radius', 'Corner radius (px)', node.style?.radius, 'type="number" min="0" max="96"');
+      if (['button', 'header'].includes(node.type)) fields +=
+        input('style.actionColor', 'Button color override (#RRGGBB)', node.style?.actionColor, 'pattern="#[A-Fa-f0-9]{6}"') +
+        selectField('style.buttonVariant', 'Button treatment', [['', 'Inherit'], ['solid', 'Solid'], ['outline', 'Outline'], ['quiet', 'Text']], [node.style?.buttonVariant || '']);
       break;
     case 'Layout':
       fields = input('layout.padding', 'Padding (px)', node.layout?.padding, 'type="number" min="0" max="96"') +
@@ -219,12 +228,21 @@ export function inspector(page, context) {
       break;
     default: fields = contentFields(node, context);
   }
+  const link = linkedRoot(page, node.id);
+  const block = context.workspace.blocks.find(entry => entry.id === link?.blockId);
+  const reusable = ['section', 'row', 'element'].includes(node.kind) && !link;
+  const blockControls = block ? `<p class="wp2-link">Universal block: ${esc(block.name)}. Edits sync to all linked uses.</p>
+    ${node.id === link.id ? button('unlink-block', 'Detach this use') : ''}` : reusable ?
+    `<details class="wp2-block"><summary>Save to reusable blocks</summary><form data-block-form>
+      <label>Block name <input name="name" maxlength="80" required></label>
+      <label><input type="checkbox" name="universal"> Universal block</label>
+      <button type="submit">Save block</button></form></details>` : '';
   return `<aside class="properties wp-inspector" id="wp-inspector" aria-label="Inspector" data-inspect="${esc(node.id)}">
     <header><div><small>INSPECTOR</small><h2>${esc(nodeLabel(node))}</h2></div>
     ${button('canvas', 'Back to canvas')}</header>
     <nav class="wp-tabs" aria-label="Inspector views">${tabs.map(tab =>
       button('tab', tab, false, `data-tab="${tab}" aria-pressed="${tab === context.tab}"`)).join('')}</nav>
-    <div class="wp-fields">${fields}</div>
+    <div class="wp-fields">${fields}</div>${blockControls}
     ${childKey[node.kind] ? `<div class="wp-add">${addControls(node)}</div>` : ''}
     ${siblings ? `<div class="wp-actions" aria-label="Structure actions">
       ${button('up', 'Move up', index === 0)}
