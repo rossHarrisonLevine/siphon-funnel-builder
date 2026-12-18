@@ -134,3 +134,40 @@ export function history(limit = 60) {
     },
   };
 }
+
+export function firstSectionText(node) {
+  if (node.kind === 'element') {
+    const {text, items} = node.content || {};
+    const value = text || items?.[0]?.[0] || '';
+    return String(value).replace(/\s+/g, ' ').trim();
+  }
+  for (const child of node[childKey[node.kind]] || []) {
+    const label = firstSectionText(child);
+    if (label) return label;
+  }
+  return '';
+}
+
+const cssProperties = new Set((
+  'color background-color border-color border-width border-style border-radius box-shadow ' +
+  'opacity text-align text-transform text-decoration font-family font-size font-weight font-style ' +
+  'line-height letter-spacing word-spacing padding padding-top padding-right padding-bottom ' +
+  'padding-left margin margin-top margin-right margin-bottom margin-left max-width ' +
+  'gap row-gap column-gap'
+).split(' '));
+
+export function nodeCss(source) {
+  const declarations = [];
+  const rejected = [];
+  for (const entry of String(source || '').split(';')) {
+    if (!entry.trim()) continue;
+    const separator = entry.indexOf(':');
+    const property = entry.slice(0, separator).trim().toLowerCase();
+    const value = entry.slice(separator + 1).trim();
+    const allowed = separator > 0 && cssProperties.has(property) && value &&
+      !/[\\{}<>!@]|(?:url|image-set)\s*\(/i.test(value);
+    if (allowed) declarations.push([property, value]);
+    else rejected.push(separator > 0 ? property : entry.trim());
+  }
+  return {declarations, rejected};
+}

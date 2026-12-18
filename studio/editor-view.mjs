@@ -1,4 +1,4 @@
-import {childKey, elements, locate, nodeLabel} from './editor-model.mjs?rev=c01';
+import {childKey, elements, firstSectionText, locate, nodeCss, nodeLabel} from './editor-model.mjs?rev=c02';
 
 const tabs = ['Content', 'Style', 'Layout', 'Visibility', 'Advanced'];
 export const esc = value => String(value ?? '').replace(/[&<>'"]/g, char => ({
@@ -77,7 +77,13 @@ function appearance(node) {
   if (Number.isInteger(style.radius)) declarations.push('border-radius:' + style.radius + 'px');
   if (Number.isInteger(layout.padding)) declarations.push('--node-padding:' + layout.padding + 'px');
   if (Number.isInteger(layout.gap)) declarations.push('--node-gap:' + layout.gap + 'px');
-  return declarations.join(';');
+  for (const [property, value] of nodeCss(node.customCss).declarations) {
+    if (CSS.supports(property, value)) {
+      declarations.push(property + ':' + value);
+      if (property === 'gap') declarations.push('--node-gap:' + value);
+    }
+  }
+  return esc(declarations.join(';'));
 }
 
 const hidden = (node, device) => node.visibility?.[device] === false;
@@ -99,6 +105,24 @@ function addControls(node) {
   return '';
 }
 
+function tool(action, glyph, label, attrs = '') {
+  return button(action, `<span aria-hidden="true">${glyph}</span>`, false,
+    `aria-label="${label}" title="${label}" ${attrs}`);
+}
+
+export function sectionList(page, context) {
+  return `<section class="wp-section-list" aria-label="Page sections">
+    <div class="wp-section-list-heading"><h2>Page sections</h2>${tool('add-section', '+', 'Add section')}</div>
+    ${page.sections.map((node, index) => {
+      const label = firstSectionText(node) || node.name || 'Section ' + (index + 1);
+      return drop(page, index) + `<div class="wp-rail-section" data-rail-section="${esc(node.id)}">
+        <span class="wp-grip wp-rail-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
+        ${button('select', esc(label), false, `title="${esc(label)}" aria-pressed="${node.id === context.selection}"`)}
+      </div>`;
+    }).join('')}${drop(page, page.sections.length)}
+  </section>`;
+}
+
 export function renderNode(node, context, preview = false) {
   if (preview && hidden(node, context.device)) return '';
   const selected = node.id === context.selection;
@@ -110,15 +134,23 @@ export function renderNode(node, context, preview = false) {
     : `<div class="wp-content">${content(node, context, preview)}</div>`;
   const marker = node.kind === 'page' ? 'Page' : nodeLabel(node);
   const controls = preview ? '' : `<div class="wp-node-bar">
+    ${node.kind === 'section' ? `<div class="wp-section-menu">
+      ${tool('section-menu', '↕', 'Move section', 'aria-expanded="false"')}
+      <div class="wp-menu" hidden>${button('up', 'Move up', context.page.sections[0]?.id === node.id)}
+      ${button('down', 'Move down', context.page.sections.at(-1)?.id === node.id)}</div>
+    </div>` : node.kind === 'page' ? '' :
+      '<span class="wp-grip" title="Drag to move" aria-hidden="true">⠿</span>'}
     ${button('select', esc(marker), false, `aria-label="Select ${esc(marker)}" aria-pressed="${selected}"`)}
-    ${node.kind === 'page' ? '' : '<span class="wp-grip" title="Drag to move" aria-hidden="true">⠿</span>'}
+    ${children ? tool('inspector-add', '+', 'Open add controls') : ''}
+    ${tool('inspector', '⚙', 'Settings')}
+    ${node.kind === 'page' ? '' : tool('duplicate', '⧉', 'Copy')}
+    ${tool('code', '&lt;/&gt;', 'Code')}
     ${hidden(node, context.device) ? '<small>Hidden in preview</small>' : ''}
     </div>`;
-  const add = !preview && selected && children ? `<div class="wp-add">${addControls(node)}</div>` : '';
   const legacy = ['hero', 'header', 'footer', 'cta'].includes(node.legacyType) ? ' ' + node.legacyType : '';
   const kind = ['page', 'section', 'row', 'column', 'element'].includes(node.kind) ? node.kind : 'element';
-  return `<div data-node="${esc(node.id)}" class="wp-node wp-${kind}${legacy}${selected && !preview ? ' wp-selected' : ''}"
-      style="${appearance(node)}">${controls}${body}${add}</div>`;
+  return `<div data-node="${esc(node.id)}" class="wp-node wp-${kind}${legacy}${selected && !preview ? ' wp-selected' : ''}${children && !children.length ? ' wp-empty' : ''}"
+      style="${appearance(node)}">${controls}${body}</div>`;
 }
 
 function selectField(key, label, options, values, multiple = false) {
@@ -179,7 +211,10 @@ export function inspector(page, context) {
         Show in ${device} preview</label>`).join('');
       break;
     case 'Advanced':
-      fields = `<p>Schema ${node.schema}</p><p>Node ID <code>${esc(node.id)}</code></p>
+      fields = `<label>Custom CSS
+        <textarea class="wp-code" rows="5" spellcheck="false" data-property="customCss" aria-describedby="wp-code-help">${esc(node.customCss)}</textarea>
+        </label><p id="wp-code-help">Edit CSS declarations for this item, such as <code>color: #17151e;</code> and <code>padding: 12px;</code>. Use the Content tab for text and links.</p>
+        <p>Schema ${node.schema}</p><p>Node ID <code>${esc(node.id)}</code></p>
         ${input('note', 'Editor note', node.note)}`;
       break;
     default: fields = contentFields(node, context);
@@ -190,6 +225,7 @@ export function inspector(page, context) {
     <nav class="wp-tabs" aria-label="Inspector views">${tabs.map(tab =>
       button('tab', tab, false, `data-tab="${tab}" aria-pressed="${tab === context.tab}"`)).join('')}</nav>
     <div class="wp-fields">${fields}</div>
+    ${childKey[node.kind] ? `<div class="wp-add">${addControls(node)}</div>` : ''}
     ${siblings ? `<div class="wp-actions" aria-label="Structure actions">
       ${button('up', 'Move up', index === 0)}
       ${button('down', 'Move down', index === siblings.length - 1)}

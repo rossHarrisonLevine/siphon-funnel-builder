@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {copy, duplicate, element, elements, history, locate, migrate, move, row, schema, section} from '../studio/editor-model.mjs';
+import {copy, duplicate, element, elements, firstSectionText, history, locate, migrate, move, nodeCss, row, schema, section} from '../studio/editor-model.mjs';
 
 const previous = {
   id: 'funnel', name: 'Pads maintenance funnel', custom: {retained: true}, revision: 5,
@@ -98,4 +98,19 @@ test('history restores exact edit states and duplicates use fresh IDs for every 
   changes.push(current);
   assert.equal(changes.canRedo, false);
   for (const type of Object.keys(elements)) assert.equal(element(type).schema, schema);
+});
+
+test('section labels follow display order and contain only the first text element', () => {
+  const page = migrate(previous).steps[0];
+  assert.equal(firstSectionText(page.sections[0]), 'Edited headline');
+  assert.equal(firstSectionText(page.sections[1]), '');
+  assert.equal(firstSectionText(page.sections[4]), 'Question');
+  page.sections[0].rows[0].columns[0].elements.unshift(element('text', {text: '  New\n  lead  '}));
+  assert.equal(firstSectionText(page.sections[0]), 'New lead');
+});
+
+test('local CSS accepts style declarations and rejects selectors, external resources and arbitrary properties', () => {
+  const result = nodeCss('color: #17151e; padding: 12px; position: fixed; p { color: blue }; background-color: url(https://example.com);');
+  assert.deepEqual(result.declarations, [['color', '#17151e'], ['padding', '12px']]);
+  assert.deepEqual(result.rejected, ['position', 'p { color', 'background-color']);
 });

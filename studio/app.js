@@ -1,6 +1,6 @@
 import {childKey, childKind, column, copy as clone, duplicate, element, history, id as uid,
-  locate, migrate, migrateSection, move, row, schema, section as blankSection} from './editor-model.mjs?rev=c01';
-import {esc, inspector, renderNode} from './editor-view.mjs?rev=c01';
+  firstSectionText, locate, migrate, migrateSection, move, nodeCss, row, schema, section as blankSection} from './editor-model.mjs?rev=c02';
+import {esc, inspector, renderNode, sectionList} from './editor-view.mjs?rev=c02';
 
 const API='shopify:admin/api/2026-10/graphql.json';
 const app=document.querySelector('#app');
@@ -32,7 +32,15 @@ async function gql(query,variables={}){const r=await fetch(API,{method:'POST',he
 
 function applyBrand(){const b=state.campaign.brand;for(const [k,v] of Object.entries({ink:b.ink,accent:b.accent,paper:b.paper,yellow:b.yellow,blue:b.blue,purple:b.purple,radius:b.radius+'px',heading:`"${b.headingFont}","Arial Black",sans-serif`,body:`"${b.bodyFont}",Arial,sans-serif`}))document.documentElement.style.setProperty('--'+k,v)}
 
-function rail(){return `<aside class="page-rail"><div class="rail-title"><span>FUNNEL PAGES</span><button data-action="new-page" class="round" aria-label="Add funnel page">+</button></div>${state.campaign.steps.map((p,i)=>`<button class="page-card ${i===state.selectedPage?'active':''}" data-action="page" data-index="${i}"><i>${i+1}</i><span><strong>${esc(p.name)}</strong><small>${esc(p.type)}</small></span></button>`).join('')}<button data-action="new-page" class="add-page">+ Add funnel page</button></aside>`}
+function rail() {
+  return `<aside class="page-rail">
+    <div class="wp-pages">
+      <div class="rail-title"><span>FUNNEL PAGES</span><button data-action="new-page" class="round" aria-label="Add funnel page">+</button></div>
+      ${state.campaign.steps.map((p, i) => `<button class="page-card ${i === state.selectedPage ? 'active' : ''}" data-action="page" data-index="${i}">
+        <i>${i + 1}</i><span><strong>${esc(p.name)}</strong><small>${esc(p.type)}</small></span></button>`).join('')}
+      <button data-action="new-page" class="add-page">+ Add funnel page</button>
+    </div>${sectionList(page(), state)}</aside>`;
+}
 
 function brand(){const b=state.campaign.brand;const swatches=[['ink','Ink'],['accent','Action'],['paper','Paper'],['yellow','Warm yellow'],['blue','Blue'],['purple','Purple']];return `<aside class="properties drawer"><header><div><small>GLOBAL STYLES</small><h2>Brand Kit</h2></div><button data-action="close" class="round" aria-label="Close panel">×</button></header><p>Everything in this funnel inherits these values.</p><div class="swatches">${swatches.map(([k,n])=>`<label><input type="color" data-brand="${k}" value="${esc(b[k])}"><i style="background:${esc(b[k])}"></i>${n}</label>`).join('')}</div><div class="field"><label>Heading font</label><select data-brand="headingFont"><option ${b.headingFont==='LCT IptEx'?'selected':''}>LCT IptEx</option><option ${b.headingFont==='Space Grotesk'?'selected':''}>Space Grotesk</option></select><label>Body font</label><select data-brand="bodyFont"><option ${b.bodyFont==='Space Grotesk'?'selected':''}>Space Grotesk</option><option ${b.bodyFont==='LCT IptEx'?'selected':''}>LCT IptEx</option></select><label>Corner radius</label><input type="number" min="0" max="36" data-brand="radius" value="${esc(b.radius)}"></div><div class="brand-preview"><small>HEADLINE</small><strong>Make it yours.</strong><span>Body copy uses Space Grotesk.</span><span class="action">Action button</span></div></aside>`}
 function library(){const cats=[...new Set(templates.map(x=>x.category))];return `<aside class="properties drawer"><header><div><small>PREBUILT SECTIONS</small><h2>Start with a strong block</h2></div><button data-action="close" class="round" aria-label="Close panel">×</button></header><p>The useful 80 percent. Add one, then edit it on the page.</p>${cats.map(c=>`<section><h3>${c}</h3><div class="template-grid">${templates.filter(x=>x.category===c).map(t=>`<button data-action="template" data-template="${t.id}" class="template"><i class="${t.type}"></i><strong>${esc(t.name)}</strong><small>${esc(t.description)}</small></button>`).join('')}</div></section>`).join('')}</aside>`}
@@ -47,6 +55,7 @@ const state = {
 };
 const changes = history();
 const page = () => state.campaign.steps[state.selectedPage];
+const context = () => ({...state, page: page()});
 const draftKey = 'siphon-studio-draft:' + (new URLSearchParams(location.search).get('shop') || 'standalone');
 const metaobject = '$app:siphon_funnel';
 const loadQuery = `query StudioLoad($after: String) {
@@ -280,7 +289,7 @@ function build() {
       aria-pressed="${state.device === mode}">${mode === 'desktop' ? 'Desktop' : 'Mobile'}</button>`).join('')}</div></header>
     <p id="wp-move-status" ${state.moving ? '' : 'hidden'}>Choose a highlighted destination or cancel in the inspector.</p>
     <div class="canvas-area"><article class="canvas wp-canvas${device}" id="canvas" tabindex="-1" aria-label="Page canvas">
-      ${renderNode(page(), state)}</article></div></main>
+      ${renderNode(page(), context())}</article></div></main>
     ${state.drawer === 'brand' ? brand() : state.drawer === 'assets' ? assets() :
       state.drawer === 'library' ? library() : inspector(page(), state)}</div>`;
 }
@@ -288,7 +297,7 @@ function build() {
 function preview() {
   return `<dialog class="wp-preview" aria-label="Editor preview"><header><strong>Preview: ${esc(page().name)}</strong>
     <button data-action="close-preview">Close preview</button></header>
-    <article class="canvas wp-canvas${state.device === 'mobile' ? ' mobile' : ''}">${renderNode(page(), state, true)}</article>
+    <article class="canvas wp-canvas${state.device === 'mobile' ? ' mobile' : ''}">${renderNode(page(), context(), true)}</article>
     </dialog>`;
 }
 
@@ -357,16 +366,30 @@ function findNode(key) {
 
 function edit(control) {
   const action = control.dataset.edit;
-  const target = locate(page(), control.closest('[data-node]')?.dataset.node || state.selection);
+  const owner = control.closest('[data-node], [data-rail-section]');
+  const target = locate(page(), owner?.dataset.node || owner?.dataset.railSection ||
+    (control.closest('.wp-section-list') ? page().id : state.selection));
   const node = target?.node;
   if (action === 'undo' || action === 'redo') return restore(action);
   if (action === 'select') return selection(node.id, true);
-  if (action === 'inspector') {
+  if (['inspector', 'inspector-add', 'code'].includes(action)) {
+    state.selection = node.id;
     state.drawer = null;
+    state.moving = '';
+    if (action === 'code') state.tab = 'Advanced';
+    else if (owner) state.tab = 'Content';
     render();
     const panel = app.querySelector('#wp-inspector');
-    panel.scrollIntoView({block: 'nearest'});
-    panel.querySelector('[aria-pressed="true"]').focus();
+    const focus = panel.querySelector(action === 'code' ? '.wp-code' :
+      action === 'inspector-add' ? '.wp-add select, .wp-add button' : '[aria-pressed="true"]');
+    focus?.focus();
+    return;
+  }
+  if (action === 'section-menu') {
+    const menu = control.nextElementSibling;
+    menu.hidden = !menu.hidden;
+    control.setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) menu.querySelector('button:enabled')?.focus();
     return;
   }
   if (action === 'canvas') return findNode(state.selection)?.querySelector('[data-edit="select"]')?.focus();
@@ -509,6 +532,25 @@ app.addEventListener('click', event => {
   const control = event.target.closest('[data-edit], [data-action]');
   if (control?.dataset.edit) edit(control);
   else if (control) action(control);
+  else if (!event.target.closest('[contenteditable], input, select, textarea, summary, .wp-grip')) {
+    const node = event.target.closest('#canvas [data-node]');
+    if (node && node.dataset.node !== state.selection) selection(node.dataset.node, true);
+  }
+});
+
+app.addEventListener('pointerover', event => {
+  if (event.pointerType === 'touch' || drag?.active) return;
+  const node = event.target.closest('#canvas [data-node]');
+  const pointed = app.querySelector('#canvas .wp-pointed');
+  if (pointed === node) return;
+  pointed?.classList.remove('wp-pointed');
+  node?.classList.add('wp-pointed');
+});
+
+app.addEventListener('pointerout', event => {
+  if (event.target.closest('#canvas') && !event.relatedTarget?.closest?.('#canvas')) {
+    app.querySelector('#canvas .wp-pointed')?.classList.remove('wp-pointed');
+  }
 });
 
 app.addEventListener('cancel', event => {
@@ -517,6 +559,20 @@ app.addEventListener('cancel', event => {
     closePreview();
   }
 }, true);
+
+function refreshSectionLabels() {
+  for (const [index, section] of page().sections.entries()) {
+    const control = app.querySelector('[data-rail-section="' + CSS.escape(section.id) + '"] button');
+    if (!control) continue;
+    const label = firstSectionText(section) || section.name || 'Section ' + (index + 1);
+    control.textContent = label;
+    control.title = label;
+  }
+}
+
+app.addEventListener('input', event => {
+  if (event.target.matches('.wp-code')) event.target.setCustomValidity('');
+});
 
 app.addEventListener('change', event => {
   const input = event.target;
@@ -531,6 +587,11 @@ app.addEventListener('change', event => {
     applyBrand();
   }
   if (!input.dataset.property) return;
+  if (input.dataset.property === 'customCss') {
+    const {declarations, rejected} = nodeCss(input.value);
+    const invalid = declarations.filter(([property, value]) => !CSS.supports(property, value)).map(([property]) => property);
+    input.setCustomValidity([...rejected, ...invalid].length ? 'Check the CSS declarations and use supported local styles.' : '');
+  }
   if (!input.checkValidity()) { input.reportValidity(); return; }
   const key = input.closest('[data-inspect]').dataset.inspect;
   const target = locate(page(), key)?.node;
@@ -548,10 +609,11 @@ app.addEventListener('change', event => {
     }
   }, false);
   if (!updated) return;
+  refreshSectionLabels();
   const onCanvas = findNode(key);
   if (onCanvas && !state.moving) {
     const updated = document.createElement('template');
-    updated.innerHTML = renderNode(target, state);
+    updated.innerHTML = renderNode(target, context());
     const next = updated.content.firstElementChild;
     onCanvas.style.cssText = next.style.cssText;
     const bar = onCanvas.firstElementChild;
@@ -586,6 +648,7 @@ app.addEventListener('input', event => {
   if (text === target.content[field]) return;
   inlineBefore ||= clone(snapshot());
   target.content[field] = text;
+  refreshSectionLabels();
   writeDraft('Copy updated.');
   const matchingInput = app.querySelector('[data-inspect="' + CSS.escape(key) + '"] [data-property="content.' + field + '"]');
   if (matchingInput) matchingInput.value = text;
@@ -599,6 +662,16 @@ app.addEventListener('focusout', event => {
 });
 
 app.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && event.target.closest('.wp-section-menu')) {
+    const toggle = event.target.closest('.wp-section-menu').querySelector('[aria-expanded="true"]');
+    if (toggle) {
+      toggle.nextElementSibling.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.focus();
+      event.preventDefault();
+      return;
+    }
+  }
   if (event.key === 'Escape' && state.moving && !state.preview) {
     state.moving = '';
     render();
@@ -625,6 +698,12 @@ function dragDestination(event, sourceId) {
   const direct = hit?.closest('.wp-drop-ready');
   if (direct) return direct;
   const kind = locate(page(), sourceId)?.node.kind;
+  const railEntry = kind === 'section' && hit?.closest('[data-rail-section]');
+  if (railEntry) {
+    const bounds = railEntry.getBoundingClientRect();
+    const slot = event.clientY >= bounds.top + bounds.height / 2 ? railEntry.nextElementSibling : railEntry.previousElementSibling;
+    return slot?.classList.contains('wp-drop-ready') ? slot : null;
+  }
   const sibling = hit?.closest('.wp-' + kind);
   if (!sibling) return null;
   const bounds = sibling.getBoundingClientRect();
@@ -639,8 +718,9 @@ app.addEventListener('pointerdown', event => {
   if (!event.target.matches('.wp-grip') || event.button !== 0 || !event.isPrimary) return;
   event.preventDefault();
   event.target.setPointerCapture(event.pointerId);
+  const owner = event.target.closest('[data-node], [data-rail-section]');
   drag = {
-    id: event.pointerId, source: event.target.closest('[data-node]').dataset.node,
+    id: event.pointerId, source: owner.dataset.node || owner.dataset.railSection,
     x: event.clientX, y: event.clientY, active: false,
   };
 });

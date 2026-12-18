@@ -1,5 +1,12 @@
 # Changelog
 
+## Rev C-02 | Canvas controls review | 2026-12-17
+
+- Removed persistent canvas labels. Structure colors and controls appear on hover or keyboard focus, with selection controls for touch.
+- Added a compact Page sections list from the first text in each section. Sections can move in the list by dragging or on the canvas with the arrow menu.
+- Added node-local CSS declarations in the Code panel, with validation and undo support.
+- Passed local Chromium checks at 1440 and 390 px. In the Shopify development preview, verified the canvas at rest, named section dragging and undo, the section arrow menu, custom CSS, and iPhone-width controls. Preview changes were undone and no Shopify revision was saved.
+
 ## Rev C-01 | WP-1 development release | 2026-12-17
 
 - Added the hierarchical Studio editor, inspector, inline editing, drag and accessible move controls, undo and redo, local drafts, and explicit Shopify revisions.

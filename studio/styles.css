@@ -114,3 +114,118 @@
   .wp-studio .wp-grip { display: none; }
   .wp-preview .wp-canvas { width: 100%; }
 }
+
+/* Structural color identifies editor controls without changing page content. */
+.wp-page { --control-color: #485975; --control-ink: #fff; }
+.wp-section { --control-color: #258354; --control-ink: #fff; }
+.wp-row { --control-color: #266bd1; --control-ink: #fff; }
+.wp-column { --control-color: #7254b3; --control-ink: #fff; }
+.wp-element { --control-color: #ef891f; --control-ink: #24170a; }
+
+.wp-canvas .wp-node { --node-gap: 8px; }
+.wp-canvas .wp-node { padding: var(--node-padding, 3px); }
+.wp-canvas .wp-node.hero, .wp-canvas .wp-node.footer, .wp-canvas .wp-node.cta { padding: var(--node-padding, 10px); }
+.wp-canvas:not(.wp-preview .wp-canvas) .wp-node,
+.wp-canvas:not(.wp-preview .wp-canvas) .wp-node.wp-selected {
+  border: 0;
+  outline: none;
+}
+#canvas .wp-node.wp-pointed,
+#canvas .wp-node:has(.wp-pointed),
+#canvas .wp-node:has(> .wp-node-bar :focus-visible) {
+  outline: 2px solid var(--control-color);
+  outline-offset: -1px;
+}
+#canvas .wp-empty { min-height: 28px; }
+#canvas .wp-node-bar {
+  position: absolute;
+  z-index: 4;
+  inset: 0 0 auto auto;
+  transform: translateY(-100%);
+  justify-content: flex-end;
+  max-width: 100%;
+  width: max-content;
+  margin: 0;
+  padding: 2px;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  border-radius: 5px 5px 0 0;
+  background: var(--control-color);
+  color: var(--control-ink);
+}
+#canvas .wp-pointed > .wp-node-bar,
+#canvas .wp-node-bar:focus-within,
+#canvas .wp-node:has(> .wp-content [contenteditable]:focus) > .wp-node-bar {
+  opacity: 1;
+  pointer-events: auto;
+}
+#canvas .wp-node-bar button {
+  padding: 4px 7px;
+  min-height: 29px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+#canvas .wp-node-bar button:hover, #canvas .wp-node-bar button:focus-visible { background: #ffffff27; }
+#canvas .wp-node-bar > button[data-edit="select"] {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.wp-section-menu { position: relative; }
+#canvas .wp-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 3;
+  min-width: 105px;
+  padding: 4px;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 5px 15px #0002;
+}
+#canvas .wp-menu button { display: block; width: 100%; color: #17151e; text-align: left; }
+#canvas .wp-menu button:hover { background: #eee9e4; }
+.wp-inspector .wp-add { margin: 0 0 14px; }
+.wp-code { font-family: ui-monospace, monospace !important; }
+#wp-code-help { margin: 0; font-size: .875rem; }
+
+.wp-section-list { margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); }
+.wp-section-list-heading { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.wp-section-list h2 { font-size: 13px; margin: 0; }
+.wp-rail-section { display: flex; align-items: center; gap: 3px; min-width: 0; margin-top: 4px; }
+.wp-section-list .wp-rail-section button {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.wp-rail-grip { color: #27774f; cursor: grab; touch-action: none; user-select: none; padding: 6px 3px; }
+.wp-section-list .wp-drop { min-height: 12px; }
+
+@media (max-width: 720px), (hover: none) {
+  #canvas .wp-node.wp-pointed, #canvas .wp-node:has(.wp-pointed) { outline: none; }
+  #canvas .wp-node.wp-selected:not(.wp-page) { outline: 2px solid var(--control-color); outline-offset: -1px; }
+  #canvas .wp-selected:not(.wp-page) > .wp-node-bar { opacity: 1; pointer-events: auto; }
+  #canvas .wp-pointed:not(.wp-selected) > .wp-node-bar:not(:focus-within) { opacity: 0; pointer-events: none; }
+  #canvas .wp-node-bar button { min-height: 44px; }
+  .wp-studio .wp-rail-grip { display: inline-block; }
+  .wp-section-list { margin: 8px 0 0; }
+}
+
+@media (min-width: 721px) {
+  .wp-builder > .page-rail { position: sticky; top: 0; align-self: start; max-height: 100dvh; }
+}
+
+@media (max-width: 720px) {
+  .wp-builder > .page-rail { display: block; overflow: visible; }
+  .wp-pages { display: flex; gap: 7px; overflow: auto; }
+  .wp-section-list { max-height: 13rem; overflow: auto; }
+}
