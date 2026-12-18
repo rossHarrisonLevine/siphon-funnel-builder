@@ -2,7 +2,7 @@
 
 client_id = "7f72affaf3746079bf82806c33db327f"
 name = "Siphon Funnel Builder"
-application_url = "https://rossHarrisonLevine.github.io/siphon-funnel-builder/"
+application_url = "https://rossHarrisonLevine.github.io/siphon-funnel-builder/v2.html"
 embedded = true
 
 [build]
