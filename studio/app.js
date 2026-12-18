@@ -610,34 +610,63 @@ app.addEventListener('keydown', event => {
   restore(event.shiftKey ? 'redo' : 'undo');
 });
 
-let dragged = '';
-app.addEventListener('dragstart', event => {
-  if (!event.target.matches('.wp-grip')) return;
-  dragged = event.target.closest('[data-node]').dataset.node;
-  event.dataTransfer.setData('text/plain', dragged);
-  event.dataTransfer.effectAllowed = 'move';
-  showDestinations(dragged);
-});
-app.addEventListener('dragover', event => {
-  const slot = event.target.closest('.wp-drop-ready');
-  if (!dragged || !slot) return;
+let drag = null;
+
+function startDrag(event) {
+  if (drag.active) return true;
+  if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return false;
+  drag.active = true;
+  showDestinations(drag.source);
+  return true;
+}
+
+function dragDestination(event, sourceId) {
+  const hit = document.elementFromPoint(event.clientX, event.clientY);
+  const direct = hit?.closest('.wp-drop-ready');
+  if (direct) return direct;
+  const kind = locate(page(), sourceId)?.node.kind;
+  const sibling = hit?.closest('.wp-' + kind);
+  if (!sibling) return null;
+  const bounds = sibling.getBoundingClientRect();
+  const horizontal = kind === 'column' && state.device === 'desktop' && innerWidth > 720;
+  const after = horizontal ? event.clientX >= bounds.left + bounds.width / 2
+    : event.clientY >= bounds.top + bounds.height / 2;
+  const slot = after ? sibling.nextElementSibling : sibling.previousElementSibling;
+  return slot?.classList.contains('wp-drop-ready') ? slot : null;
+}
+
+app.addEventListener('pointerdown', event => {
+  if (!event.target.matches('.wp-grip') || event.button !== 0 || !event.isPrimary) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = 'move';
+  event.target.setPointerCapture(event.pointerId);
+  drag = {
+    id: event.pointerId, source: event.target.closest('[data-node]').dataset.node,
+    x: event.clientX, y: event.clientY, active: false,
+  };
+});
+
+app.addEventListener('pointermove', event => {
+  if (drag?.id !== event.pointerId || !startDrag(event)) return;
   app.querySelector('.wp-drop-over')?.classList.remove('wp-drop-over');
-  slot.classList.add('wp-drop-over');
+  dragDestination(event, drag.source)?.classList.add('wp-drop-over');
 });
-app.addEventListener('drop', event => {
-  const slot = event.target.closest('.wp-drop-ready');
-  if (!dragged || !slot) return;
-  event.preventDefault();
-  const source = dragged;
-  dragged = '';
+
+app.addEventListener('pointerup', event => {
+  if (drag?.id !== event.pointerId) return;
+  const {source} = drag;
+  const slot = startDrag(event) ? dragDestination(event, source) : null;
+  drag = null;
   relocate(source, slot);
   showDestinations(state.moving, true);
 });
-app.addEventListener('dragend', () => {
-  dragged = '';
+
+function cancelDrag(event) {
+  if (drag?.id !== event.pointerId) return;
+  drag = null;
   showDestinations(state.moving, true);
-});
+}
+
+app.addEventListener('pointercancel', cancelDrag);
+app.addEventListener('lostpointercapture', cancelDrag);
 
 load();

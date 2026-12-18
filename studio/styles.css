@@ -60,7 +60,7 @@
 }
 .wp-node-bar { margin: 0 0 4px; }
 .wp-node-bar > small { color: inherit; }
-.wp-node .wp-grip { cursor: grab; user-select: none; font-size: 1.25rem; padding-inline: 7px; }
+.wp-node .wp-grip { cursor: grab; touch-action: none; user-select: none; font-size: 1.25rem; padding-inline: 7px; }
 .wp-canvas:not(.wp-preview .wp-canvas) .wp-node { border: 1px solid #a19aa1; }
 .wp-canvas:not(.wp-preview .wp-canvas) .wp-node.wp-selected { outline: 2px solid #286ec5; outline-offset: -2px; }
 .wp-children { display: grid; gap: var(--node-gap, 6px); min-width: 0; }

@@ -1,10 +1,10 @@
 # Changelog
 
-## Rev C-01 | WP-1 review candidate | 2026-12-17
+## Rev C-01 | WP-1 development release | 2026-12-17
 
 - Added the hierarchical Studio editor, inspector, inline editing, drag and accessible move controls, undo and redo, local drafts, and explicit Shopify revisions.
 - Prepared migration from Rev B-05 using the existing Shopify record handle. Migration takes effect after an explicit revision save and retains existing funnel IDs, pages, connections, content, and revision history.
-- HMY-SIP-SCP-001 Revision A status: WP-1 local checks passed. Authenticated embedded development store acceptance is pending. WP-2 remains the next work package after WP-1 acceptance.
+- HMY-SIP-SCP-001 Revision A status: WP-1 passed authenticated desktop and iPhone-width acceptance on the development store. Shopify revision 4 was saved and reloaded with the original funnel pages. WP-2 is the next work package.
 
 ## Rev A-04 | 2026-12-17
 - Replaced demo FAQ App Home and removed demo tool extension and product write permission.

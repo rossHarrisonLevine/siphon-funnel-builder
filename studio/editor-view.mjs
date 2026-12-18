@@ -111,7 +111,7 @@ export function renderNode(node, context, preview = false) {
   const marker = node.kind === 'page' ? 'Page' : nodeLabel(node);
   const controls = preview ? '' : `<div class="wp-node-bar">
     ${button('select', esc(marker), false, `aria-label="Select ${esc(marker)}" aria-pressed="${selected}"`)}
-    ${node.kind === 'page' ? '' : '<span class="wp-grip" draggable="true" title="Drag to move" aria-hidden="true">⠿</span>'}
+    ${node.kind === 'page' ? '' : '<span class="wp-grip" title="Drag to move" aria-hidden="true">⠿</span>'}
     ${hidden(node, context.device) ? '<small>Hidden in preview</small>' : ''}
     </div>`;
   const add = !preview && selected && children ? `<div class="wp-add">${addControls(node)}</div>` : '';
