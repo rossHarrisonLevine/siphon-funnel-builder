@@ -1,11 +1,12 @@
+import {childKey, childKind, column, copy as clone, duplicate, element, history, id as uid,
+  locate, migrate, migrateSection, move, row, schema, section as blankSection} from './editor-model.mjs?rev=c01';
+import {esc, inspector, renderNode} from './editor-view.mjs?rev=c01';
+
 const API='shopify:admin/api/2026-10/graphql.json';
 const app=document.querySelector('#app');
-const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
-const clone=x=>JSON.parse(JSON.stringify(x));
-const esc=x=>String(x??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+
 const slug=x=>String(x||'funnel').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'')||'funnel';
 const brandDefault={name:'Hollywood Modern Yoyos',ink:'#17151e',accent:'#f42b52',paper:'#eee9e4',yellow:'#ffc148',blue:'#6895dd',purple:'#b18be0',radius:12,headingFont:'LCT IptEx',bodyFont:'Space Grotesk'};
-const labels={hero:'Hero',text:'Text',benefits:'Benefits',products:'Product grid',testimonial:'Testimonial',faq:'FAQ',image:'Image',cta:'Call to action',header:'Header',footer:'Footer'};
 const section=(type,values={})=>({id:uid(),type,heading:'',body:'',button:'',url:'',items:[],products:[],image:'',...values});
 const templates=[
  ['Conversion','hero','Brand hero','Promise, supporting copy, one action',{heading:'Make every throw yours.',body:'The parts that make your yoyo feel like your yoyo.',button:'Shop MODERN YOYO PADS',url:'/collections/pads'}],
@@ -19,7 +20,6 @@ const templates=[
  ['Structure','header','Minimal header','Brand plus one navigation action',{heading:'HOLLYWOOD MODERN YOYOS',button:'Shop pads',url:'/collections/pads'}],
  ['Structure','footer','Simple footer','Brand close and support line',{heading:'Make it yours.',body:'Hollywood Modern Yoyos'}]
 ].map(([category,type,name,description,values])=>({id:name.toLowerCase().replaceAll(' ','-'),category,type,name,description,values}));
-let state={campaign:null,catalog:[],selectedPage:0,selectedSection:0,view:'build',device:'desktop',dirty:false,status:'Loading Siphon…',drawer:null,insertAt:null,branchType:'Super Pack bundle',preview:false,dragFrom:null};
 
 function seed(){
  const guide={id:uid(),name:'Yoyo Pad Maintenance Guide',type:'Pre-sale page',path:'/pages/yoyo-pad-maintenance',sections:[section('hero',{heading:'Yoyo pad maintenance',body:'Learn when response pads need replacing, how to check fit, and how to choose a feel that matches your throw.',button:'Choose MODERN YOYO PADS',url:'/products/hollywood-pads-19mm-clear-slim-pads'}),section('benefits',{heading:'Start with the question you actually have',items:[['When do I need new pads?','Use the guide to inspect response before assuming the whole yoyo is worn out.'],['Will 19 mm pads fit?','Size C is a strong indicator, not proof of fit. Check the pad well and maker guidance.'],['Which hardness should I choose?','Use response feel and binding preference to choose a starting point.']]}),section('text',{heading:'A worn response system does not mean a worn-out yoyo',body:'Pads and bearings are the small parts that control the moment your string catches. Start with the response issue you feel, then choose the maintenance part that addresses it.'}),section('faq',{heading:'Pad fit basics',items:[['What does 19 mm mean?','It describes the Outside Diameter of a standard pad. Most modern yoyos use this size, but the pad well is the final check.'],['What about flowable silicone?','Some yoyos are designed for flowable silicone rather than replacement pads.'],['Does color tell me the hardness?','No. Color is a label in the MODERN YOYO PADS system, not a cause of softness or hardness.']]})]};
@@ -27,32 +27,617 @@ function seed(){
  const upsell={id:uid(),name:'Discounted Yoyo Upsell',type:'Post-cart upsell',path:'/pages/yoyo-upsell',sections:[section('hero',{heading:'Add a yoyo while you are here?',body:'One relevant offer after a pad purchase. Configure the actual customer-facing price before publishing.',button:'Configure the offer',url:'/cart'}),section('text',{heading:'One useful offer, then stop',body:'This page makes one relevant yoyo offer after the pad purchase. Add a downsell only when it genuinely helps a buyer choose.'})]};
  return {id:uid(),name:'Pads maintenance funnel',brand:clone(brandDefault),steps:[guide,sale,upsell],connections:[{id:uid(),from:guide.id,to:sale.id,kind:'Next page'},{id:uid(),from:sale.id,to:upsell.id,kind:'Post-cart upsell'}],revision:0,revisions:[]};
 }
-function normalize(raw){const c=clone(raw);c.brand={...brandDefault,...(c.brand||{})};if(c.brand.background&&!c.brand.paper)c.brand.paper=c.brand.background;c.steps=(c.steps||[]).map(p=>({...p,sections:(p.sections||[]).map(s=>({id:s.id||uid(),type:s.type==='copy'?'text':s.type==='bundle'?'products':s.type==='proof'?'testimonial':s.type,heading:s.heading||'',body:s.body||'',button:s.button||'',url:s.url||'',items:Array.isArray(s.items)?s.items.map(x=>Array.isArray(x)?x:[x.heading||'',x.body||'']):[],products:s.products||[],image:s.image||''}))}));c.connections=c.connections||[];c.revisions=c.revisions||[];return c}
-function enrich(c){if(c.name==='Pads maintenance funnel'&&c.steps?.length===3&&c.steps[0]?.sections?.length<=3){const fresh=seed();fresh.id=c.id;fresh.revision=c.revision||0;fresh.revisions=c.revisions||[];return fresh}return c}
-async function gql(query,variables={}){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,variables})});if(!r.ok)throw Error('Shopify connection failed ('+r.status+').');const j=await r.json();if(j.errors?.length)throw Error(j.errors.map(x=>x.message).join('; '));return j.data}
-async function load(){try{const d=await gql(`query StudioLoad { products(first:50,query:"status:active"){nodes{id title featuredImage{url} variants(first:5){nodes{price}}}} metaobjects(type:"$app:siphon_funnel",first:50){nodes{handle values}}}`);state.catalog=d.products.nodes;const record=d.metaobjects.nodes.map(n=>{let p=n.values.payload;if(typeof p==='string')p=JSON.parse(p);return {handle:n.handle,campaign:normalize(p.campaign)}}).find(x=>x.campaign.name==='Pads maintenance funnel');state.campaign=enrich(record?record.campaign:seed());state.handle=record?.handle;state.dirty=!!record&&JSON.stringify(state.campaign)!==JSON.stringify(record.campaign);state.status=state.dirty?'Studio upgrade ready. Save this revision.':'Ready'}catch(e){state.campaign=seed();state.status='Studio preview mode: '+e.message+'. Save works inside Shopify Admin.'}render()}
-const page=()=>state.campaign.steps[state.selectedPage];const current=()=>page().sections[state.selectedSection];
-function applyBrand(){const b=state.campaign.brand;for(const [k,v] of Object.entries({ink:b.ink,accent:b.accent,paper:b.paper,yellow:b.yellow,blue:b.blue,purple:b.purple,radius:b.radius+'px',heading:`"${b.headingFont}","Arial Black",sans-serif`,body:`"${b.bodyFont}",Arial,sans-serif`}))document.documentElement.style.setProperty('--'+k,v)}
-function mark(message='Unsaved changes'){state.dirty=true;state.status=message;render()}
-function choosePage(i){state.selectedPage=i;state.selectedSection=0;state.view='build';state.drawer=null;render()}
-function addTemplate(t,at=page().sections.length){page().sections.splice(at,0,section(t.type,clone(t.values)));state.selectedSection=at;state.drawer=null;mark(t.name+' added')}
-function move(from,to){const a=page().sections;if(from==null||to==null||from===to||to<0||to>=a.length)return;const [s]=a.splice(from,1);a.splice(to,0,s);state.selectedSection=to;mark('Section moved')}
-function addPage(){state.campaign.steps.push({id:uid(),name:'New funnel page',type:'Sales page',path:'/pages/new-page',sections:[section('hero',{heading:'Your page headline',body:'Start with the promise this page makes.',button:'Take the next step',url:'/cart'})]});state.selectedPage=state.campaign.steps.length-1;state.selectedSection=0;mark('New page added')}
-function addBranch(){let p;if(state.branchType==='Super Pack bundle')p={id:uid(),name:'Super Pack Bundle Builder',type:'Sales page',path:'/pages/super-pack',sections:[section('hero',{heading:'Don’t Buy Another Yoyo. Breathe New Life Into The Yoyos You Already Own!',body:'Build the maintenance kit your current throws actually need.',button:'Make your bundle now',url:'/cart'}),section('products',{heading:'Build your Super Pack',body:'Add pads and bearings from live Shopify inventory.'})]};else p={id:uid(),name:state.branchType,type:state.branchType,path:'/pages/'+slug(state.branchType),sections:[section('hero',{heading:state.branchType,body:'Explain this next step clearly.',button:'Continue',url:'/cart'})]};state.campaign.steps.push(p);state.campaign.connections.push({id:uid(),from:page().id,to:p.id,kind:state.branchType});state.selectedPage=state.campaign.steps.length-1;state.selectedSection=0;state.view='build';mark(state.branchType+' branch added')}
-async function save(){if(!state.dirty)return;state.status='Saving to Shopify…';render();try{const c=clone(state.campaign);c.revision=(c.revision||0)+1;c.revisions=[...c.revisions,{revision:c.revision,date:new Date().toISOString(),note:'Saved from Siphon Studio'}];const handle={type:'$app:siphon_funnel',handle:'funnel-'+slug(c.id)};const d=await gql(`mutation Save($handle:MetaobjectHandleInput!,$values:JSON!){metaobjectUpsert(handle:$handle,values:$values){metaobject{handle} userErrors{message}}}`,{handle,values:{name:c.name,payload:{schema:3,campaign:c}}});if(d.metaobjectUpsert.userErrors.length)throw Error(d.metaobjectUpsert.userErrors.map(x=>x.message).join('; '));state.campaign=c;state.handle=d.metaobjectUpsert.metaobject.handle;state.dirty=false;state.status='Saved as Shopify revision '+c.revision+'.'}catch(e){state.status='Save did not complete: '+e.message}render()}
 
-function tools(i){return `<div class="section-tools"><button data-action="select" data-index="${i}">Edit</button><button data-action="up">↑</button><button data-action="down">↓</button><button data-action="duplicate">Duplicate</button><button data-action="delete">Delete</button></div>`}
-function cards(items){return `<div class="cards">${(items||[]).map(x=>`<div class="card"><strong>${esc(x[0])}</strong><span>${esc(x[1])}</span></div>`).join('')}</div>`}
-function showSection(s,i,forPreview=false){const attr=`data-index="${i}" class="section ${s.type} ${i===state.selectedSection&&!forPreview?'selected':''}"`;const control=forPreview?'':tools(i);const action=s.button?`<button class="action" data-action="preview-action">${esc(s.button)}</button>`:'';if(s.type==='header')return `<section ${attr}>${control}<div class="mini-header"><strong>${esc(s.heading)}</strong>${action}</div></section>`;if(s.type==='footer')return `<section ${attr}>${control}<div class="footer-mark"><strong>${esc(s.heading)}</strong><span>${esc(s.body)}</span></div></section>`;if(s.type==='hero')return `<section ${attr}>${control}<p class="eyebrow">${esc(state.campaign.brand.name)}</p><h1 contenteditable="${!forPreview}" data-inline="heading">${esc(s.heading)}</h1><p class="lead" contenteditable="${!forPreview}" data-inline="body">${esc(s.body)}</p>${action}</section>`;if(s.type==='benefits')return `<section ${attr}>${control}<h2 contenteditable="${!forPreview}" data-inline="heading">${esc(s.heading)}</h2>${cards(s.items)}</section>`;if(s.type==='products'){const ps=s.products.length?s.products.map(id=>state.catalog.find(p=>p.id===id)).filter(Boolean):state.catalog.slice(0,3);return `<section ${attr}>${control}<h2 contenteditable="${!forPreview}" data-inline="heading">${esc(s.heading)}</h2><p contenteditable="${!forPreview}" data-inline="body">${esc(s.body)}</p><div class="product-grid">${ps.map(p=>`<div class="product-card"><div class="product-image">${p.featuredImage?.url?`<img src="${esc(p.featuredImage.url)}" alt="${esc(p.title)}">`:'Product image'}</div><strong>${esc(p.title)}</strong><span>${p.variants?.[0]?`From ${esc(p.variants[0].price)}`:'Live Shopify product'}</span><button class="action" data-action="preview-action">Add to cart</button></div>`).join('')||'<div class="empty-card">Choose live products in the inspector.</div>'}</div></section>`}if(s.type==='testimonial')return `<section ${attr}>${control}<div class="quote">“<span contenteditable="${!forPreview}" data-inline="body">${esc(s.body)}</span>”<strong contenteditable="${!forPreview}" data-inline="heading">${esc(s.heading)}</strong></div>${cards(s.items)}</section>`;if(s.type==='faq')return `<section ${attr}>${control}<h2 contenteditable="${!forPreview}" data-inline="heading">${esc(s.heading)}</h2>${(s.items||[]).map(x=>`<details open><summary>${esc(x[0])}</summary><p>${esc(x[1])}</p></details>`).join('')}</section>`;if(s.type==='image')return `<section ${attr}>${control}<h2 contenteditable="${!forPreview}" data-inline="heading">${esc(s.heading)}</h2><div class="image-block">${s.image?`<img src="${esc(s.image)}" alt="${esc(s.heading)}">`:'Choose an image from Assets'}</div><p contenteditable="${!forPreview}" data-inline="body">${esc(s.body)}</p></section>`;return `<section ${attr}>${control}<h2 contenteditable="${!forPreview}" data-inline="heading">${esc(s.heading)}</h2><p contenteditable="${!forPreview}" data-inline="body">${esc(s.body)}</p>${action}</section>`}
-function rail(){return `<aside class="page-rail"><div class="rail-title"><span>FUNNEL PAGES</span><button data-action="new-page" class="round">+</button></div>${state.campaign.steps.map((p,i)=>`<button class="page-card ${i===state.selectedPage?'active':''}" data-action="page" data-index="${i}"><i>${i+1}</i><span><strong>${esc(p.name)}</strong><small>${esc(p.type)}</small></span></button>`).join('')}<button data-action="new-page" class="add-page">+ Add funnel page</button></aside>`}
-function properties(){const s=current();if(!s)return '<aside class="properties"><p>Select a section.</p></aside>';const opts=state.catalog.map(p=>`<option value="${esc(p.id)}" ${s.products.includes(p.id)?'selected':''}>${esc(p.title)}</option>`).join('');const items=['benefits','faq','testimonial'].includes(s.type)?`<div class="field"><label>Cards and questions</label>${s.items.map((x,i)=>`<input data-item="${i}" data-key="0" value="${esc(x[0])}"><textarea data-item="${i}" data-key="1">${esc(x[1])}</textarea>`).join('')}<button data-action="add-item" class="link-button">+ Add item</button></div>`:'';return `<aside class="properties"><header><div><small>${esc(page().name)}</small><h2>${labels[s.type]||s.type}</h2></div><button data-action="close" class="round">×</button></header><nav><button class="active">Content</button><button data-action="brand">Style</button></nav><div class="field"><label>Section heading</label><input data-field="heading" value="${esc(s.heading)}"></div><div class="field"><label>Copy</label><textarea data-field="body">${esc(s.body)}</textarea></div>${['hero','cta','text','header'].includes(s.type)?`<div class="field"><label>Button label</label><input data-field="button" value="${esc(s.button)}"><label>Button link</label><input data-field="url" value="${esc(s.url)}"></div>`:''}${s.type==='image'?`<div class="field"><label>Image URL</label><input data-field="image" value="${esc(s.image)}"><button data-action="assets" class="link-button">Choose from Assets</button></div>`:''}${s.type==='products'?`<div class="field"><label>Live Shopify products</label><select data-field="products" multiple size="8">${opts}</select><small>Use Command or Control for more than one.</small></div>`:''}${items}<footer><button data-action="duplicate">Duplicate</button><button data-action="delete" class="danger">Delete</button></footer></aside>`}
-function brand(){const b=state.campaign.brand;const swatches=[['ink','Ink'],['accent','Action'],['paper','Paper'],['yellow','Warm yellow'],['blue','Blue'],['purple','Purple']];return `<aside class="properties drawer"><header><div><small>GLOBAL STYLES</small><h2>Brand Kit</h2></div><button data-action="close" class="round">×</button></header><p>Everything in this funnel inherits these values.</p><div class="swatches">${swatches.map(([k,n])=>`<label><input type="color" data-brand="${k}" value="${esc(b[k])}"><i style="background:${esc(b[k])}"></i>${n}</label>`).join('')}</div><div class="field"><label>Heading font</label><select data-brand="headingFont"><option ${b.headingFont==='LCT IptEx'?'selected':''}>LCT IptEx</option><option ${b.headingFont==='Space Grotesk'?'selected':''}>Space Grotesk</option></select><label>Body font</label><select data-brand="bodyFont"><option ${b.bodyFont==='Space Grotesk'?'selected':''}>Space Grotesk</option><option ${b.bodyFont==='LCT IptEx'?'selected':''}>LCT IptEx</option></select><label>Corner radius</label><input type="number" min="0" max="36" data-brand="radius" value="${esc(b.radius)}"></div><div class="brand-preview"><small>HEADLINE</small><strong>Make it yours.</strong><span>Body copy uses Space Grotesk.</span><button class="action">Action button</button></div></aside>`}
-function library(){const cats=[...new Set(templates.map(x=>x.category))];return `<aside class="properties drawer"><header><div><small>PREBUILT SECTIONS</small><h2>Start with a strong block</h2></div><button data-action="close" class="round">×</button></header><p>The useful 80 percent. Add one, then edit it on the page.</p>${cats.map(c=>`<section><h3>${c}</h3><div class="template-grid">${templates.filter(x=>x.category===c).map(t=>`<button data-action="template" data-template="${t.id}" class="template"><i class="${t.type}"></i><strong>${esc(t.name)}</strong><small>${esc(t.description)}</small></button>`).join('')}</div></section>`).join('')}</aside>`}
-function assets(){return `<aside class="properties drawer"><header><div><small>ASSET LIBRARY</small><h2>Images and product photos</h2></div><button data-action="close" class="round">×</button></header><p>Select an image for the currently selected Image section.</p><section><h3>Brand marks</h3><div class="asset-grid"><button class="asset" data-action="asset-placeholder"><i>HMY</i><strong>Primary mark</strong></button><button class="asset dark" data-action="asset-placeholder"><i>HMY</i><strong>Dark mark</strong></button></div></section><section><h3>Shopify product images</h3><div class="asset-grid">${state.catalog.map(p=>`<button data-action="asset" data-image="${esc(p.featuredImage?.url||'')}" class="asset">${p.featuredImage?.url?`<img src="${esc(p.featuredImage.url)}" alt="${esc(p.title)}">`:'<i>No image</i>'}<strong>${esc(p.title)}</strong></button>`).join('')||'<p>No product images are available in Shopify yet.</p>'}</div></section></aside>`}
-function build(){return `<div class="builder">${rail()}<main class="editor"><header><div><strong>${esc(page().name)}</strong><small>${esc(page().path||'No path set')}</small></div><div><button data-action="preview" class="outline">Preview</button><span class="device"><button data-action="device" data-device="desktop" class="${state.device==='desktop'?'active':''}">▭</button><button data-action="device" data-device="mobile" class="${state.device==='mobile'?'active':''}">▯</button></span></div></header><div class="canvas-area"><article class="canvas ${state.device==='mobile'?'mobile':''}" id="canvas"><div class="insert"><button data-action="library" data-at="0">+ Add section</button></div>${page().sections.map((s,i)=>showSection(s,i)+`<div class="insert"><button data-action="library" data-at="${i+1}">+ Add section</button></div>`).join('')}</article></div></main>${state.drawer==='brand'?brand():state.drawer==='library'?library():state.drawer==='assets'?assets():properties()}</div>`}
-function flow(){return `<main class="flow"><header><div><small>FUNNEL MAP</small><h1>${esc(state.campaign.name)}</h1><p>Design the customer path first, then build each page.</p></div><div><select data-action="branch-type"><option>Super Pack bundle</option><option>Cross-sell offer</option><option>Downsell</option><option>Thank you page</option></select><button data-action="branch" class="action">Add branch</button></div></header><div class="flow-map">${state.campaign.steps.map((p,i)=>`${i?`<div class="flow-line"><small>${esc(state.campaign.connections.find(x=>x.to===p.id)?.kind||'Branch')}</small></div>`:''}<button class="flow-node ${i===state.selectedPage?'active':''}" data-action="page" data-index="${i}"><small>${esc(p.type)}</small><strong>${esc(p.name)}</strong><span>${esc(p.path)}</span><b>Open page →</b></button>`).join('')}</div></main>`}
-function preview(){return `<div class="modal"><div><header><strong>Preview: ${esc(page().name)}</strong><button data-action="close-preview" class="round">×</button></header><article>${page().sections.map((s,i)=>showSection(s,i,true)).join('')}</article></div></div>`}
-function render(){if(!state.campaign){app.innerHTML='<p>Loading Siphon Studio…</p>';return}applyBrand();app.innerHTML=`<div class="studio"><header class="topbar"><button data-action="build" class="wordmark">SIPHON<span>STUDIO</span></button><input data-name class="funnel-name" value="${esc(state.campaign.name)}"><nav><button data-action="build" class="${state.view==='build'?'active':''}">Build</button><button data-action="flow" class="${state.view==='flow'?'active':''}">Funnel</button><button data-action="brand">Brand Kit</button><button data-action="assets">Assets</button></nav><div class="top-actions"><small>${esc(state.status)}</small><button data-action="save" class="save" ${state.dirty?'':'disabled'}>Save</button></div></header>${state.view==='flow'?flow():build()}${state.preview?preview():''}<div class="toast">${esc(state.status)}</div></div>`;bind()}
-function bind(){document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',e=>{e.stopPropagation();const a=el.dataset.action;if(a==='page')choosePage(+el.dataset.index);else if(a==='build'){state.view='build';state.drawer=null;render()}else if(a==='flow'){state.view='flow';state.drawer=null;render()}else if(a==='save')save();else if(a==='brand'){state.drawer='brand';render()}else if(a==='assets'){state.drawer='assets';render()}else if(a==='library'){state.drawer='library';state.insertAt=+el.dataset.at;render()}else if(a==='close'){state.drawer=null;render()}else if(a==='template')addTemplate(templates.find(t=>t.id===el.dataset.template),state.insertAt);else if(a==='device'){state.device=el.dataset.device;render()}else if(a==='select'){state.selectedSection=+el.dataset.index;state.drawer=null;render()}else if(a==='up')move(state.selectedSection,state.selectedSection-1);else if(a==='down')move(state.selectedSection,state.selectedSection+1);else if(a==='duplicate'){page().sections.splice(state.selectedSection+1,0,clone({...current(),id:uid()}));state.selectedSection++;mark('Section duplicated')}else if(a==='delete'){if(page().sections.length<2){state.status='A page needs at least one section.';render()}else{page().sections.splice(state.selectedSection,1);state.selectedSection=Math.max(0,state.selectedSection-1);mark('Section removed')}}else if(a==='add-item'){current().items.push(['New item','Add useful supporting detail.']);mark('Item added')}else if(a==='new-page')addPage();else if(a==='branch')addBranch();else if(a==='preview'){state.preview=true;render()}else if(a==='close-preview'){state.preview=false;render()}else if(a==='asset'){if(current()?.type==='image'){current().image=el.dataset.image;state.drawer=null;mark('Image selected')}else{state.status='Select an Image section, then choose an asset.';render()}}else if(a==='asset-placeholder'){state.status='Brand mark selected. Upload support comes after core editing is stable.';render()}else if(a==='preview-action'){state.status='Preview action: this button will use its configured Shopify link when published.';render()}}));document.querySelectorAll('[data-field]').forEach(el=>el.addEventListener('change',e=>{const k=el.dataset.field;current()[k]=k==='products'?[...el.selectedOptions].map(x=>x.value):el.value;mark('Section updated')}));document.querySelectorAll('[data-item]').forEach(el=>el.addEventListener('change',e=>{current().items[+el.dataset.item][+el.dataset.key]=el.value;mark('Item updated')}));document.querySelectorAll('[data-brand]').forEach(el=>el.addEventListener('change',e=>{state.campaign.brand[el.dataset.brand]=el.dataset.brand==='radius'?+el.value:el.value;mark('Brand Kit updated everywhere')}));document.querySelector('[data-name]')?.addEventListener('change',e=>{state.campaign.name=e.target.value;mark('Funnel name changed')});document.querySelector('[data-action="branch-type"]')?.addEventListener('change',e=>state.branchType=e.target.value);document.querySelectorAll('[data-inline]').forEach(el=>el.addEventListener('blur',e=>{current()[e.target.dataset.inline]=e.target.innerText;mark('Inline copy updated')}));document.querySelectorAll('.section').forEach(el=>{el.addEventListener('click',e=>{if(e.target.closest('button')||e.target.isContentEditable)return;state.selectedSection=+el.dataset.index;state.drawer=null;render()});el.addEventListener('pointerdown',e=>{if(e.target.closest('button')||e.target.isContentEditable)return;state.dragFrom=+el.dataset.index});el.addEventListener('pointerup',e=>{const to=+el.dataset.index;if(state.dragFrom!==null&&state.dragFrom!==to)move(state.dragFrom,to);state.dragFrom=null})})}
-document.addEventListener('pointerup',e=>{if(state.dragFrom===null)return;const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.section,.insert');const insertion=hit?.classList.contains('insert')?Math.min(+hit.querySelector('[data-at]')?.dataset.at,page().sections.length-1):null;const to=insertion??(hit?+hit.dataset.index:null);if(to!==null&&to!==state.dragFrom)move(state.dragFrom,to);state.dragFrom=null});
+async function gql(query,variables={}){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,variables})});if(!r.ok)throw Error('Shopify connection failed ('+r.status+').');const j=await r.json();if(j.errors?.length)throw Error(j.errors.map(x=>x.message).join('; '));return j.data}
+
+function applyBrand(){const b=state.campaign.brand;for(const [k,v] of Object.entries({ink:b.ink,accent:b.accent,paper:b.paper,yellow:b.yellow,blue:b.blue,purple:b.purple,radius:b.radius+'px',heading:`"${b.headingFont}","Arial Black",sans-serif`,body:`"${b.bodyFont}",Arial,sans-serif`}))document.documentElement.style.setProperty('--'+k,v)}
+
+function rail(){return `<aside class="page-rail"><div class="rail-title"><span>FUNNEL PAGES</span><button data-action="new-page" class="round" aria-label="Add funnel page">+</button></div>${state.campaign.steps.map((p,i)=>`<button class="page-card ${i===state.selectedPage?'active':''}" data-action="page" data-index="${i}"><i>${i+1}</i><span><strong>${esc(p.name)}</strong><small>${esc(p.type)}</small></span></button>`).join('')}<button data-action="new-page" class="add-page">+ Add funnel page</button></aside>`}
+
+function brand(){const b=state.campaign.brand;const swatches=[['ink','Ink'],['accent','Action'],['paper','Paper'],['yellow','Warm yellow'],['blue','Blue'],['purple','Purple']];return `<aside class="properties drawer"><header><div><small>GLOBAL STYLES</small><h2>Brand Kit</h2></div><button data-action="close" class="round" aria-label="Close panel">×</button></header><p>Everything in this funnel inherits these values.</p><div class="swatches">${swatches.map(([k,n])=>`<label><input type="color" data-brand="${k}" value="${esc(b[k])}"><i style="background:${esc(b[k])}"></i>${n}</label>`).join('')}</div><div class="field"><label>Heading font</label><select data-brand="headingFont"><option ${b.headingFont==='LCT IptEx'?'selected':''}>LCT IptEx</option><option ${b.headingFont==='Space Grotesk'?'selected':''}>Space Grotesk</option></select><label>Body font</label><select data-brand="bodyFont"><option ${b.bodyFont==='Space Grotesk'?'selected':''}>Space Grotesk</option><option ${b.bodyFont==='LCT IptEx'?'selected':''}>LCT IptEx</option></select><label>Corner radius</label><input type="number" min="0" max="36" data-brand="radius" value="${esc(b.radius)}"></div><div class="brand-preview"><small>HEADLINE</small><strong>Make it yours.</strong><span>Body copy uses Space Grotesk.</span><span class="action">Action button</span></div></aside>`}
+function library(){const cats=[...new Set(templates.map(x=>x.category))];return `<aside class="properties drawer"><header><div><small>PREBUILT SECTIONS</small><h2>Start with a strong block</h2></div><button data-action="close" class="round" aria-label="Close panel">×</button></header><p>The useful 80 percent. Add one, then edit it on the page.</p>${cats.map(c=>`<section><h3>${c}</h3><div class="template-grid">${templates.filter(x=>x.category===c).map(t=>`<button data-action="template" data-template="${t.id}" class="template"><i class="${t.type}"></i><strong>${esc(t.name)}</strong><small>${esc(t.description)}</small></button>`).join('')}</div></section>`).join('')}</aside>`}
+
+function flow(){return `<main class="flow"><header><div><small>FUNNEL MAP</small><h1>${esc(state.campaign.name)}</h1><p>Design the customer path first, then build each page.</p></div><div><select data-action="branch-type" aria-label="Branch type">${['Super Pack bundle', 'Cross-sell offer', 'Downsell', 'Thank you page'].map(kind => `<option ${state.branchType === kind ? 'selected' : ''}>${kind}</option>`).join('')}</select><button data-action="branch" class="action">Add branch</button></div></header><div class="flow-map">${state.campaign.steps.map((p,i)=>`${i?`<div class="flow-line"><small>${esc(state.campaign.connections.find(x=>x.to===p.id)?.kind||'Branch')}</small></div>`:''}<button class="flow-node ${i===state.selectedPage?'active':''}" data-action="page" data-index="${i}"><small>${esc(p.type)}</small><strong>${esc(p.name)}</strong><span>${esc(p.path)}</span><b>Open page →</b></button>`).join('')}</div></main>`}
+
+const state = {
+  campaign: null, catalog: [], selectedPage: 0, selection: '', view: 'build',
+  device: 'desktop', drawer: null, tab: 'Content', preview: false, moving: '',
+  branchType: 'Super Pack bundle', status: 'Loading Siphon…', connected: false,
+  saving: false, handle: '', base: '', revisionDirty: false,
+};
+const changes = history();
+const page = () => state.campaign.steps[state.selectedPage];
+const draftKey = 'siphon-studio-draft:' + (new URLSearchParams(location.search).get('shop') || 'standalone');
+const metaobject = '$app:siphon_funnel';
+const loadQuery = `query StudioLoad($after: String) {
+  products(first: 50, query: "status:active") { nodes { id title featuredImage { url } } }
+  metaobjects(type: "$app:siphon_funnel", first: 50, after: $after) {
+    nodes { handle updatedAt values } pageInfo { hasNextPage endCursor }
+  }
+}`;
+const saveQuery = `mutation Save($handle: MetaobjectHandleInput!, $values: JSON!) {
+  metaobjectUpsert(handle: $handle, values: $values) {
+    metaobject { handle updatedAt } userErrors { message }
+  }
+}`;
+
+function draft() {
+  try { return JSON.parse(localStorage.getItem(draftKey)); }
+  catch { return null; }
+}
+
+async function load() {
+  const savedDraft = draft();
+  try {
+    let after = null;
+    const records = [];
+    do {
+      const data = await gql(loadQuery, {after});
+      state.catalog = data.products.nodes;
+      for (const entry of data.metaobjects.nodes) {
+        try {
+          const value = entry.values.payload;
+          const payload = typeof value === 'string' ? JSON.parse(value) : value;
+          if (payload?.campaign) records.push({...entry, payload});
+        } catch {
+          // A different invalid record must not force Studio into seed mode.
+          records.push({...entry, invalid: true});
+        }
+      }
+      const info = data.metaobjects.pageInfo;
+      after = info.hasNextPage ? info.endCursor : null;
+    } while (after);
+    const candidates = records.filter(entry => entry.handle === savedDraft?.handle || entry.payload?.studio === true ||
+      entry.payload?.campaign?.name === 'Pads maintenance funnel');
+    if (candidates.length > 1) throw Error('Multiple Studio records match. Resolve the record selection before saving.');
+    const legacy = records.filter(entry => entry.payload?.schema === 3);
+    const record = candidates[0] || (legacy.length === 1 ? legacy[0] : null);
+    if (!record && records.length) {
+      throw Error('Studio could not identify the saved funnel. Shopify saving is disabled.');
+    }
+    if (record?.invalid) throw Error('The selected Shopify funnel could not be read.');
+    if (record?.payload.schema > schema) throw Error('This funnel requires a newer version of Studio.');
+    const raw = record?.payload.campaign || seed();
+    state.handle = record?.handle || '';
+    state.updatedAt = record?.updatedAt || null;
+    state.payload = record?.payload || {};
+    state.base = state.updatedAt || String(raw.revision || 0);
+    state.campaign = migrate(raw);
+    state.campaign.brand = {...brandDefault, ...(raw.brand || {})};
+    state.campaign.connections ||= [];
+    state.campaign.revisions ||= [];
+    state.connected = true;
+    state.status = record?.payload.schema < schema ? 'Saved funnel loaded. Save a revision to apply the migration.' : 'Ready';
+    state.revisionDirty = !record || record.payload.schema < schema;
+    if (!state.campaign.steps.length) throw Error('The saved funnel has no pages.');
+  } catch (error) {
+    state.connected = false;
+    state.campaign = migrate(seed());
+    state.status = 'Local preview. Shopify unavailable: ' + error.message;
+  }
+  state.lastSaved = clone(state.campaign);
+  state.savedSignature = state.revisionDirty ? null : signature(state.campaign);
+  if (savedDraft?.campaign && savedDraft.handle === state.handle && savedDraft.base === state.base) {
+    try {
+      const recovered = migrate(savedDraft.campaign);
+      if (recovered.steps.length) {
+        state.campaign = recovered;
+        state.status = 'Local draft restored.';
+      }
+    } catch {
+      state.status = 'The local draft could not be restored.';
+    }
+  } else if (savedDraft?.campaign) {
+    state.draftConflict = true;
+    state.status = 'A draft from a different Shopify revision is stored in this browser. It was retained.';
+  }
+  state.selection = page().id;
+  render();
+}
+
+function signature(campaign) {
+  const editable = {...campaign};
+  delete editable.revision;
+  delete editable.revisions;
+  return JSON.stringify(editable);
+}
+
+const dirty = () => signature(state.campaign) !== state.savedSignature;
+
+function writeDraft(message) {
+  state.status = message;
+  if (state.draftConflict) {
+    state.status += ' The older browser draft is retained; save a Shopify revision to keep these edits.';
+  } else {
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({
+        handle: state.handle, base: state.base, campaign: dirty() ? state.campaign : null,
+      }));
+      if (dirty()) state.status += ' Draft saved in this browser.';
+    } catch {
+      state.status += ' Browser draft storage unavailable.';
+    }
+  }
+  updateStatus();
+}
+
+function snapshot() {
+  return {campaign: state.campaign, selectedPage: state.selectedPage, selection: state.selection};
+}
+
+function change(message, mutate, repaint = true) {
+  const before = clone(snapshot());
+  mutate();
+  if (signature(before.campaign) === signature(state.campaign)) return false;
+  changes.push(before);
+  writeDraft(message);
+  if (repaint) render();
+  return true;
+}
+
+function restore(direction) {
+  const restored = changes[direction](snapshot());
+  if (!restored) return;
+  const {revision, revisions} = state.campaign;
+  Object.assign(state, restored);
+  Object.assign(state.campaign, {revision, revisions});
+  state.moving = '';
+  writeDraft(direction === 'undo' ? 'Undone.' : 'Redone.');
+  render();
+}
+
+function newPage(branch) {
+  change(branch ? 'Branch added.' : 'Page added.', () => {
+    const name = branch || 'New funnel page';
+    const type = branch === 'Super Pack bundle' || !branch ? 'Sales page' : branch;
+    const from = page().id;
+    const key = uid();
+    const bundle = branch === 'Super Pack bundle';
+    const content = bundle ? [
+      section('hero', {heading: 'Don’t Buy Another Yoyo. Breathe New Life Into The Yoyos You Already Own!',
+        body: 'Build the maintenance kit your current throws actually need.', button: 'Make your bundle now', url: '/cart'}),
+      section('products', {heading: 'Build your Super Pack', body: 'Add pads and bearings from live Shopify inventory.'}),
+    ] : [section('hero', {heading: branch || 'Your page headline',
+      body: branch ? 'Explain this next step clearly.' : 'Start with the promise this page makes.',
+      button: branch ? 'Continue' : 'Take the next step', url: '/cart'})];
+    state.campaign.steps.push({id: key, schema, kind: 'page', name: bundle ? 'Super Pack Bundle Builder' : name, type,
+      path: bundle ? '/pages/super-pack' : '/pages/' + slug(branch || 'new-page'),
+      sections: content.map(value => migrateSection(value, value.id))});
+    if (branch) state.campaign.connections.push({id: uid(), from, to: key, kind: branch});
+    choosePage(state.campaign.steps.length - 1, false);
+  });
+}
+
+function choosePage(index, repaint = true) {
+  state.selectedPage = index;
+  state.selection = page().id;
+  state.moving = '';
+  state.view = 'build';
+  state.drawer = null;
+  if (repaint) render();
+}
+
+async function save() {
+  if (state.saving || !state.connected || !dirty()) return;
+  state.saving = true;
+  state.status = 'Saving Shopify revision…';
+  updateStatus();
+  const document = clone(state.campaign);
+  const handle = {type: metaobject, handle: state.handle || 'funnel-' + slug(document.id)};
+  try {
+    if (state.handle) {
+      const current = await gql(`query StudioRevision($handle: MetaobjectHandleInput!) {
+        metaobjectByHandle(handle: $handle) { updatedAt }
+      }`, {handle});
+      if (current.metaobjectByHandle?.updatedAt !== state.updatedAt) {
+        throw Error('This funnel changed in Shopify. Reload before saving another revision.');
+      }
+    }
+    document.revision = (document.revision || 0) + 1;
+    document.revisions.push({revision: document.revision, date: new Date().toISOString(), note: 'Saved from Siphon Studio'});
+    const data = await gql(saveQuery, {handle, values: {name: document.name,
+      payload: {...state.payload, schema, studio: true, campaign: document}}});
+    const result = data.metaobjectUpsert;
+    if (result.userErrors.length || !result.metaobject) {
+      throw Error(result.userErrors.map(error => error.message).join('; ') || 'Shopify did not return the saved record.');
+    }
+    state.handle = result.metaobject.handle;
+    state.updatedAt = result.metaobject.updatedAt;
+    state.base = state.updatedAt || String(document.revision);
+    state.lastSaved = document;
+    state.savedSignature = signature(document);
+    state.campaign.revision = document.revision;
+    state.campaign.revisions = document.revisions;
+    writeDraft('Saved Shopify revision ' + document.revision + '.');
+  } catch (error) {
+    state.status = 'Save did not complete: ' + error.message;
+  } finally {
+    state.saving = false;
+    updateStatus();
+  }
+}
+
+function assets() {
+  const target = locate(page(), state.selection)?.node;
+  const images = state.catalog.filter(product => product.featuredImage?.url);
+  return `<aside class="properties wp-inspector drawer"><header><h2>Shopify images</h2>
+    <button data-action="close">Close</button></header>
+    ${target?.type !== 'image' ? '<p>Select an Image element before choosing a product photo.</p>' :
+      `<div class="asset-grid">${images.map(p => `<button class="asset" data-action="asset" data-image="${esc(p.id)}">
+      <img src="${esc(p.featuredImage.url)}" alt=""><strong>${esc(p.title)}</strong></button>`).join('') || '<p>No product images available.</p>'}</div>`}
+    </aside>`;
+}
+
+function build() {
+  const device = state.device === 'mobile' ? ' mobile' : '';
+  return `<div class="builder wp-builder">${rail()}<main class="editor">
+    <header class="wp-toolbar"><div><strong>${esc(page().name)}</strong><small>${esc(page().path || 'No path set')}</small></div>
+    <div class="wp-actions"><button data-edit="undo" ${changes.canUndo ? '' : 'disabled'}>Undo</button>
+    <button data-edit="redo" ${changes.canRedo ? '' : 'disabled'}>Redo</button>
+    <button data-edit="inspector">Inspector</button><button data-action="library">Templates</button>
+    <button data-action="preview">Preview</button>
+    ${['desktop', 'mobile'].map(mode => `<button data-action="device" data-device="${mode}"
+      aria-pressed="${state.device === mode}">${mode === 'desktop' ? 'Desktop' : 'Mobile'}</button>`).join('')}</div></header>
+    <p id="wp-move-status" ${state.moving ? '' : 'hidden'}>Choose a highlighted destination or cancel in the inspector.</p>
+    <div class="canvas-area"><article class="canvas wp-canvas${device}" id="canvas" tabindex="-1" aria-label="Page canvas">
+      ${renderNode(page(), state)}</article></div></main>
+    ${state.drawer === 'brand' ? brand() : state.drawer === 'assets' ? assets() :
+      state.drawer === 'library' ? library() : inspector(page(), state)}</div>`;
+}
+
+function preview() {
+  return `<dialog class="wp-preview" aria-label="Editor preview"><header><strong>Preview: ${esc(page().name)}</strong>
+    <button data-action="close-preview">Close preview</button></header>
+    <article class="canvas wp-canvas${state.device === 'mobile' ? ' mobile' : ''}">${renderNode(page(), state, true)}</article>
+    </dialog>`;
+}
+
+function render() {
+  if (!state.campaign) return;
+  const focus = document.activeElement;
+  const canvasScroll = app.querySelector('.canvas-area')?.scrollTop || 0;
+  const inspectorScroll = app.querySelector('.wp-inspector')?.scrollTop || 0;
+  applyBrand();
+  app.innerHTML = `<div class="studio wp-studio"><header class="topbar">
+    <button data-action="build" class="wordmark">SIPHON<span>STUDIO</span></button>
+    <input data-name class="funnel-name" aria-label="Funnel name" value="${esc(state.campaign.name)}">
+    <nav><button data-action="build">Build</button><button data-action="flow">Funnel</button>
+    <button data-action="brand">Brand Kit</button><button data-action="assets">Assets</button></nav>
+    <div class="top-actions"><span id="wp-revision"></span>
+    <button data-action="recover">Restore saved revision</button>
+    <button data-action="save" class="save">Save revision</button></div></header>
+    <p id="wp-status" role="status"></p>
+    ${state.view === 'flow' ? flow() : build()}${state.preview ? preview() : ''}</div>`;
+  updateStatus();
+  showDestinations(state.moving, true);
+  const canvas = app.querySelector('.canvas-area');
+  if (canvas) canvas.scrollTop = canvasScroll;
+  const panel = app.querySelector('.wp-inspector');
+  if (panel) panel.scrollTop = inspectorScroll;
+  if (focus?.dataset.edit || focus?.dataset.action) {
+    const owner = focus.closest('[data-node]')?.dataset.node;
+    const matches = [...app.querySelectorAll('[data-edit], [data-action]')];
+    const next = matches.find(control => focus.dataset.tab === control.dataset.tab &&
+      focus.dataset.device === control.dataset.device && focus.dataset.edit === control.dataset.edit &&
+      focus.dataset.action === control.dataset.action && owner === control.closest('[data-node]')?.dataset.node);
+    next?.focus({preventScroll: true});
+  }
+  const dialog = app.querySelector('dialog');
+  if (dialog) dialog.showModal();
+}
+
+function updateStatus() {
+  const status = app.querySelector('#wp-status');
+  if (!status) return;
+  status.textContent = state.status;
+  const saveButton = app.querySelector('[data-action="save"]');
+  saveButton.disabled = !state.connected || state.saving || !dirty();
+  app.querySelector('#wp-revision').textContent = state.campaign.revision
+    ? 'Revision ' + state.campaign.revision : 'No saved revision';
+  app.querySelector('[data-action="recover"]').hidden = !state.connected || !state.campaign.revision ||
+    signature(state.campaign) === signature(state.lastSaved);
+  for (const [direction, enabled] of [['undo', changes.canUndo], ['redo', changes.canRedo]]) {
+    const button = app.querySelector('[data-edit="' + direction + '"]');
+    if (button) button.disabled = !enabled;
+  }
+}
+
+function selection(key, focusCanvas = false) {
+  state.selection = key;
+  state.drawer = null;
+  state.tab = 'Content';
+  state.moving = '';
+  render();
+  if (focusCanvas) findNode(key)?.querySelector('[data-edit="select"]')?.focus();
+}
+
+function findNode(key) {
+  return app.querySelector('#canvas [data-node="' + CSS.escape(key) + '"]');
+}
+
+function edit(control) {
+  const action = control.dataset.edit;
+  const target = locate(page(), control.closest('[data-node]')?.dataset.node || state.selection);
+  const node = target?.node;
+  if (action === 'undo' || action === 'redo') return restore(action);
+  if (action === 'select') return selection(node.id, true);
+  if (action === 'inspector') {
+    state.drawer = null;
+    render();
+    const panel = app.querySelector('#wp-inspector');
+    panel.scrollIntoView({block: 'nearest'});
+    panel.querySelector('[aria-pressed="true"]').focus();
+    return;
+  }
+  if (action === 'canvas') return findNode(state.selection)?.querySelector('[data-edit="select"]')?.focus();
+  if (action === 'tab') { state.tab = control.dataset.tab; render(); return; }
+  if (action === 'move') {
+    state.moving = state.moving ? '' : node.id;
+    render();
+    if (state.moving) app.querySelector('.wp-destination')?.focus();
+    return;
+  }
+  if (action === 'destination') {
+    const drop = control.closest('[data-drop-parent]');
+    return relocate(state.moving, drop, true);
+  }
+  if (action === 'up' || action === 'down') {
+    const slot = target.index + (action === 'up' ? -1 : 2);
+    return change('Moved.', () => move(page(), node.id, target.parent.id, slot));
+  }
+  if (action === 'duplicate') return change('Duplicated.', () => {
+    const next = duplicate(node);
+    target.siblings.splice(target.index + 1, 0, next);
+    state.selection = next.id;
+    state.moving = '';
+  });
+  if (action === 'delete') return change('Removed.', () => {
+    target.siblings.splice(target.index, 1);
+    state.selection = target.parent.id;
+    state.moving = '';
+  });
+  if (action === 'add-item' || action === 'remove-item') return change('Items updated.', () => {
+    if (action === 'add-item') node.content.items.push(['New item', '']);
+    else node.content.items.splice(Number(control.dataset.itemIndex), 1);
+  });
+  const wrapper = control.closest('.wp-add');
+  const make = {
+    'add-section': blankSection,
+    'add-row': () => row(Number(wrapper.querySelector('[data-row-count]').value)),
+    'add-column': column,
+    'add-element': () => element(wrapper.querySelector('[data-element-type]').value),
+  }[action];
+  if (!make) return;
+  change('Added.', () => {
+    const child = make();
+    node[childKey[node.kind]].push(child);
+    state.selection = child.id;
+  });
+  findNode(state.selection)?.querySelector('[data-edit="select"]')?.focus();
+}
+
+function showDestinations(sourceId, touch = false) {
+  const source = locate(page(), sourceId);
+  for (const slot of app.querySelectorAll('.wp-drop')) {
+    const parent = locate(page(), slot.dataset.dropParent)?.node;
+    const key = childKey[parent?.kind];
+    const index = Number(slot.dataset.dropSlot);
+    const allowed = Boolean(source?.siblings && key && childKind[key] === source.node.kind &&
+      (parent[key] !== source.siblings || (index !== source.index && index !== source.index + 1)));
+    slot.classList.toggle('wp-drop-ready', allowed);
+    slot.classList.remove('wp-drop-over');
+    slot.replaceChildren();
+    slot.setAttribute('aria-hidden', String(!allowed || !touch));
+    if (allowed && touch) {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.className = 'wp-destination';
+      control.dataset.edit = 'destination';
+      control.textContent = 'Move here';
+      control.setAttribute('aria-label', 'Move here, position ' + (index + 1) + ' of ' + (parent.name || parent.kind));
+      slot.append(control);
+    }
+  }
+}
+
+function relocate(sourceId, drop, focus = false) {
+  if (!drop?.classList.contains('wp-drop-ready') || !sourceId) return;
+  change('Moved.', () => {
+    if (move(page(), sourceId, drop.dataset.dropParent, Number(drop.dataset.dropSlot))) {
+      state.selection = sourceId;
+      state.moving = '';
+    }
+  });
+  if (focus) findNode(sourceId)?.querySelector('[data-edit="select"]')?.focus();
+}
+
+function action(control) {
+  switch (control.dataset.action) {
+    case 'page': return choosePage(Number(control.dataset.index));
+    case 'build': state.view = 'build'; state.drawer = null; return render();
+    case 'flow': state.view = 'flow'; state.drawer = null; return render();
+    case 'save': return save();
+    case 'recover':
+      if (confirm('Restore the last saved Shopify revision? You can undo this change.')) {
+        return change('Saved revision restored.', () => {
+          state.campaign = clone(state.lastSaved);
+          choosePage(Math.min(state.selectedPage, state.campaign.steps.length - 1), false);
+        });
+      }
+      return;
+    case 'brand':
+    case 'assets':
+    case 'library':
+      state.view = 'build';
+      state.drawer = control.dataset.action;
+      render();
+      app.querySelector('.drawer')?.scrollIntoView({block: 'nearest'});
+      return;
+    case 'close': state.drawer = null; return render();
+    case 'template': return change('Template added.', () => {
+      const template = templates.find(t => t.id === control.dataset.template);
+      const flat = section(template.type, clone(template.values));
+      const next = migrateSection(flat, flat.id);
+      page().sections.push(next);
+      state.selection = next.id;
+      state.drawer = null;
+    });
+    case 'device': state.device = control.dataset.device; return render();
+    case 'new-page': return newPage();
+    case 'branch': return newPage(state.branchType);
+    case 'preview': state.preview = true; return render();
+    case 'close-preview': return closePreview();
+    case 'asset': return change('Image selected.', () => {
+      const image = state.catalog.find(p => p.id === control.dataset.image);
+      const node = locate(page(), state.selection)?.node;
+      if (image?.featuredImage && node?.type === 'image') {
+        node.content.url = image.featuredImage.url;
+        node.content.alt ||= image.title;
+        state.drawer = null;
+      }
+    });
+  }
+}
+
+function closePreview() {
+  state.preview = false;
+  render();
+  app.querySelector('[data-action="preview"]')?.focus();
+}
+
+app.addEventListener('click', event => {
+  const control = event.target.closest('[data-edit], [data-action]');
+  if (control?.dataset.edit) edit(control);
+  else if (control) action(control);
+});
+
+app.addEventListener('cancel', event => {
+  if (event.target.matches('dialog')) {
+    event.preventDefault();
+    closePreview();
+  }
+}, true);
+
+app.addEventListener('change', event => {
+  const input = event.target;
+  if (input.dataset.action === 'branch-type') state.branchType = input.value;
+  if (input.matches('[data-name]')) {
+    change('Funnel name updated.', () => { state.campaign.name = input.value; }, false);
+  }
+  if (input.dataset.brand) {
+    change('Brand updated.', () => {
+      state.campaign.brand[input.dataset.brand] = input.type === 'number' ? Number(input.value) : input.value;
+    }, false);
+    applyBrand();
+  }
+  if (!input.dataset.property) return;
+  if (!input.checkValidity()) { input.reportValidity(); return; }
+  const key = input.closest('[data-inspect]').dataset.inspect;
+  const target = locate(page(), key)?.node;
+  if (!target) return;
+  const path = input.dataset.property.split('.');
+  const value = input.multiple ? [...input.selectedOptions].map(option => option.value)
+    : input.type === 'checkbox' ? input.checked
+      : input.type === 'number' && input.value !== '' ? Number(input.value) : input.value;
+  const updated = change('Inspector updated.', () => {
+    if (path[0] === 'item') target.content.items[Number(path[1])][Number(path[2])] = value;
+    else if (path.length === 1) target[path[0]] = value;
+    else {
+      (target[path[0]] ||= {})[path[1]] = value;
+      if (path[1] === 'products') target.content.showDefault = false;
+    }
+  }, false);
+  if (!updated) return;
+  const onCanvas = findNode(key);
+  if (onCanvas && !state.moving) {
+    const updated = document.createElement('template');
+    updated.innerHTML = renderNode(target, state);
+    const next = updated.content.firstElementChild;
+    onCanvas.style.cssText = next.style.cssText;
+    const bar = onCanvas.firstElementChild;
+    const nextBar = next.firstElementChild;
+    const select = bar.querySelector('[data-edit="select"]');
+    const nextSelect = nextBar.querySelector('[data-edit="select"]');
+    select.textContent = nextSelect.textContent;
+    select.setAttribute('aria-label', nextSelect.getAttribute('aria-label'));
+    bar.querySelector('small')?.remove();
+    const visibility = nextBar.querySelector('small');
+    if (visibility) bar.append(visibility);
+    const body = onCanvas.querySelector(':scope > .wp-content');
+    if (body) body.replaceWith(next.querySelector(':scope > .wp-content'));
+  }
+  if (target.kind === 'page') {
+    app.querySelector('.wp-toolbar strong').textContent = target.name;
+    app.querySelector('.wp-toolbar small').textContent = target.path || 'No path set';
+    app.querySelector('.page-card.active strong').textContent = target.name;
+  }
+});
+
+let inlineBefore = null;
+
+app.addEventListener('input', event => {
+  const input = event.target;
+  if (!input.dataset.inline) return;
+  const key = input.closest('[data-node]').dataset.node;
+  const target = locate(page(), key)?.node;
+  if (!target) return;
+  const field = input.dataset.inline;
+  const text = input.innerText;
+  if (text === target.content[field]) return;
+  inlineBefore ||= clone(snapshot());
+  target.content[field] = text;
+  writeDraft('Copy updated.');
+  const matchingInput = app.querySelector('[data-inspect="' + CSS.escape(key) + '"] [data-property="content.' + field + '"]');
+  if (matchingInput) matchingInput.value = text;
+});
+
+app.addEventListener('focusout', event => {
+  if (!event.target.dataset.inline || !inlineBefore) return;
+  if (signature(inlineBefore.campaign) !== signature(state.campaign)) changes.push(inlineBefore);
+  inlineBefore = null;
+  updateStatus();
+});
+
+app.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && state.moving && !state.preview) {
+    state.moving = '';
+    render();
+    return;
+  }
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'z' ||
+      event.target.closest('input, textarea, select, [contenteditable]')) return;
+  event.preventDefault();
+  restore(event.shiftKey ? 'redo' : 'undo');
+});
+
+let dragged = '';
+app.addEventListener('dragstart', event => {
+  if (!event.target.matches('.wp-grip')) return;
+  dragged = event.target.closest('[data-node]').dataset.node;
+  event.dataTransfer.setData('text/plain', dragged);
+  event.dataTransfer.effectAllowed = 'move';
+  showDestinations(dragged);
+});
+app.addEventListener('dragover', event => {
+  const slot = event.target.closest('.wp-drop-ready');
+  if (!dragged || !slot) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  app.querySelector('.wp-drop-over')?.classList.remove('wp-drop-over');
+  slot.classList.add('wp-drop-over');
+});
+app.addEventListener('drop', event => {
+  const slot = event.target.closest('.wp-drop-ready');
+  if (!dragged || !slot) return;
+  event.preventDefault();
+  const source = dragged;
+  dragged = '';
+  relocate(source, slot);
+  showDestinations(state.moving, true);
+});
+app.addEventListener('dragend', () => {
+  dragged = '';
+  showDestinations(state.moving, true);
+});
+
 load();
